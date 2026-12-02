@@ -174,6 +174,8 @@ static PyObject *nb_power(PyObject *h0_, PyObject *h1_) noexcept {
             if (supp(h0.type()).is_tensor) {
                 nb::object shape_ = shape(h0);
                 result = array_module.attr("ones")(h0.type(), shape_);
+            } else if (is_matrix_v(h0)) {
+                result = array_module.attr("identity")(h0.type(), width(h0));
             } else {
                 size_t size = width(h0);
                 result = array_module.attr("ones")(h0.type(), size);
