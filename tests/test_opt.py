@@ -314,6 +314,48 @@ def test06b_adam_amsgrad(t):
     assert dr.allclose(xv, ref)
 
 
+@pytest.test_arrays("is_diff,float,shape=(*),float32")
+def test06c_adam_small_grad(t):
+    # Spot-check Adam against PyTorch with small gradients (comparable to default eps=1e-8)
+    #
+    # Reference:
+    #
+    # import torch
+    #
+    # x = torch.Tensor([1.0])
+    # x.requires_grad_()
+    # opt = torch.optim.Adam(lr=0.5, params=(x,))
+    #
+    # for _ in range(10):
+    #     opt.zero_grad()
+    #     loss = 1e-8 * (x - 2)**2
+    #     loss.backward()
+    #     opt.step()
+    #     print(f'{x[0].item()}, ', end='')
+
+    x = t(1)
+    opt = Adam(lr=0.5, params={"x": x})
+
+    xv = []
+    for _ in range(10):
+        dr.backward(1e-8 * (opt["x"] - 2) ** 2)
+        opt.step()
+        xv.append(opt["x"][0])
+
+    ref = [
+        1.3333332538604736,
+        1.6387817859649658,
+        1.9056930541992188,
+        2.123138427734375,
+        2.283219814300537,
+        2.3842251300811768,
+        2.430891990661621,
+        2.4319348335266113,
+        2.397340774536133,
+        2.336829662322998,
+    ]
+    assert dr.allclose(xv, ref)
+
 
 @pytest.test_arrays("is_diff,float,shape=(*),float32")
 def test07_adam_incompat_shape(t):
