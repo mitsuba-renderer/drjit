@@ -40,6 +40,12 @@ def test02_allclose():
     assert not dr.allclose([1, 1, 1], 2)
     assert not dr.allclose(float('nan'), float('nan'))
     assert dr.allclose(float('nan'), float('nan'), equal_nan=True)
+    inf = float('inf')
+    assert dr.allclose(inf, inf)
+    assert dr.allclose(-inf, -inf)
+    assert not dr.allclose(1.0, inf)
+    assert not dr.allclose(-inf, inf)
+    assert not dr.allclose(1e30, -inf)
 
     with pytest.raises(RuntimeError) as ei:
         assert not dr.allclose([1,2,3], [1,4])
@@ -65,6 +71,11 @@ def test02b_assert_allclose():
     with pytest.raises(AssertionError):
         dr.assert_allclose(float('nan'), float('nan'))
     dr.assert_allclose(float('nan'), float('nan'), equal_nan=True)
+
+    # Infinity
+    dr.assert_allclose(float('inf'), float('inf'))
+    with pytest.raises(AssertionError):
+        dr.assert_allclose(1.0, float('inf'))
 
     # err_msg is prepended on failure
     with pytest.raises(AssertionError, match='my prefix'):
@@ -98,6 +109,15 @@ def test02c_assert_allclose_array(t):
     # Infinity: equal via the a == b branch.
     inf = float('inf')
     dr.assert_allclose(t(1, inf, 3), t(1, inf, 3))
+    dr.assert_allclose(t(1, -inf, 3), t(1, -inf, 3))
+    assert dr.allclose(t(1, inf, -inf), t(1, inf, -inf))
+    assert not dr.allclose(t(1, 2, 3), t(1, inf, 3))
+    assert not dr.allclose(t(1, -inf, 3), t(1, inf, 3))
+    assert not dr.allclose(t(1, 1e30, 3), t(1, -inf, 3))
+    with pytest.raises(AssertionError):
+        dr.assert_allclose(t(1, 2, 3), t(1, inf, 3))
+    with pytest.raises(AssertionError):
+        dr.assert_allclose(t(1, -inf, 3), t(1, inf, 3))
     with pytest.raises(AssertionError) as ei:
         dr.assert_allclose(t(1, inf, 3), t(1, 2, 3))
     assert str(ei.value) == (
