@@ -744,7 +744,7 @@ class RMSProp(Optimizer[dr.ArrayBase]):
 
        \\begin{align*}
            \\mathbf{m}_{i+1} &= \\alpha \\cdot \\mathbf{m}_i + (1-\\alpha)\\cdot\\mathbf{g}_{i+1}^2\\\\
-           \\mathbf{p}_{i+1} &= \\mathbf{p}_i - \\frac{\\eta}{\\sqrt{\\mathbf{m}_{i+1}+\\varepsilon}}\\, \\mathbf{g}_{i+1},
+           \\mathbf{p}_{i+1} &= \\mathbf{p}_i - \\frac{\\eta}{\\sqrt{\\mathbf{m}_{i+1}}+\\varepsilon}\\, \\mathbf{g}_{i+1},
        \\end{align*}
 
 
@@ -837,11 +837,7 @@ class RMSProp(Optimizer[dr.ArrayBase]):
             -1.0,
         )
 
-        # Use a faster approximation for tiny epsilon values
-        if self.epsilon <= 1e-6:
-            step = grad * dr.rsqrt(m_t + self.epsilon**2)
-        else:
-            step = grad / (dr.sqrt(m_t) + self.epsilon)
+        step = grad / (dr.sqrt(m_t) + self.epsilon)
 
         # Construct new parameter value and reattach to AD graph
         return dr.fma(step, scale, value), m_t

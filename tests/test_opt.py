@@ -229,6 +229,49 @@ def test05_rmsprop(t):
 
 
 @pytest.test_arrays("is_diff,float,shape=(*),float32")
+def test05b_rmsprop_small_grad(t):
+    # Spot-check RMSProp against PyTorch with small gradients (comparable to default eps=1e-8)
+    #
+    # Reference:
+    #
+    # import torch
+    #
+    # x = torch.Tensor([1.0])
+    # x.requires_grad_()
+    # opt = torch.optim.RMSprop(lr=0.02, params=(x,))
+    #
+    # for _ in range(10):
+    #     opt.zero_grad()
+    #     loss = 1e-7 * (x - 2)**2
+    #     loss.backward()
+    #     opt.step()
+    #     print(f'{x[0].item()}, ', end='')
+
+    x = t(1)
+    opt = RMSProp(lr=0.02, params={"x": x})
+
+    xv = []
+    for _ in range(10):
+        dr.backward(1e-7 * (opt["x"] - 2) ** 2)
+        opt.step()
+        xv.append(opt["x"][0])
+
+    ref = [
+        1.1333333253860474,
+        1.2285969257354736,
+        1.3048696517944336,
+        1.3690266609191895,
+        1.4245071411132812,
+        1.4733377695083618,
+        1.516838788986206,
+        1.5559316873550415,
+        1.5912929773330688,
+        1.6234389543533325,
+    ]
+    assert dr.allclose(xv, ref)
+
+
+@pytest.test_arrays("is_diff,float,shape=(*),float32")
 def test06_adam(t):
     # Spot-check a run of the Adam optimizer against PyTorch
     #
