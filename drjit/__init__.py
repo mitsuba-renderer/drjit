@@ -198,7 +198,7 @@ def allclose(
 
         # plus/minus infinity
         if is_float_v(a):
-            cond |= a == b
+            cond = (cond & isfinite(b)) | (a == b)
 
         if equal_nan:
             cond |= isnan(a) & isnan(b)
@@ -233,7 +233,10 @@ def allclose(
         rtol_c = 1e-5 if rtol is None else rtol
         atol_c = 1e-8 if atol is None else atol
 
-        return abs(a - b) <= abs(b) * rtol_c + atol_c
+        if a == b:
+            return True
+
+        return isfinite(b) and abs(a - b) <= abs(b) * rtol_c + atol_c
     else:
         for i in range(len_ab):
             ia = safe_getitem(a, len_a, i)
@@ -324,7 +327,7 @@ def assert_allclose(
 
         # plus/minus infinity
         if is_float_v(a):
-            cond |= a == b
+            cond = (cond & isfinite(b)) | (a == b)
 
         if equal_nan:
             cond |= isnan(a) & isnan(b)
