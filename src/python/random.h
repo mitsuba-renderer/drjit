@@ -180,9 +180,9 @@ void bind_rng(nb::module_ &m) {
              nb::overload_cast<>(&PCG32::prev_float16_normal),
              doc_PCG32_prev_float16_normal)
         .def("next_float16_normal",
-             nb::overload_cast<const Mask &>(&PCG32::next_float16))
+             nb::overload_cast<const Mask &>(&PCG32::next_float16_normal))
         .def("prev_float16_normal",
-             nb::overload_cast<const Mask &>(&PCG32::prev_float16))
+             nb::overload_cast<const Mask &>(&PCG32::prev_float16_normal))
         .def("next_float32_normal",
              nb::overload_cast<>(&PCG32::next_float32_normal),
              doc_PCG32_next_float32_normal)
@@ -190,9 +190,9 @@ void bind_rng(nb::module_ &m) {
              nb::overload_cast<>(&PCG32::prev_float32_normal),
              doc_PCG32_prev_float32_normal)
         .def("next_float32_normal",
-             nb::overload_cast<const Mask &>(&PCG32::next_float32))
+             nb::overload_cast<const Mask &>(&PCG32::next_float32_normal))
         .def("prev_float32_normal",
-             nb::overload_cast<const Mask &>(&PCG32::prev_float32))
+             nb::overload_cast<const Mask &>(&PCG32::prev_float32_normal))
         .def("next_float64_normal",
              nb::overload_cast<>(&PCG32::next_float64_normal),
              doc_PCG32_next_float64_normal)
