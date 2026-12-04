@@ -267,3 +267,17 @@ def test19_matrix_convert_size(t):
 
     assert dr.all(d == Matrix2f(1, 2,
                                 4, 5), axis=None)
+
+
+@pytest.test_arrays('matrix,shape=(3, 3, *),-float16', 'matrix,shape=(3, 3),-float16')
+def test20_matrix_power(t):
+    # Integer powers of a matrix are repeated matrix products
+    m = t(1, 2, 3,
+          4, 5, 6,
+          7, 8, 10)
+    assert dr.allclose(m**0, dr.identity(t))
+    assert dr.allclose(m**1, m)
+    assert dr.allclose(m**2, m @ m)
+    assert dr.allclose(m**5, m @ m @ m @ m @ m)
+    assert dr.allclose(m**-1, dr.rcp(m))
+    assert dr.allclose(m**-2, dr.rcp(m @ m))
