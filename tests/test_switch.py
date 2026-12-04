@@ -892,3 +892,40 @@ def test22_fwd_partial_seed_multiple_implicit(t, symbolic):
 
     dr.forward_from(x)
     dr.assert_allclose(dr.grad(res), [3, 3])
+
+
+@pytest.mark.parametrize("symbolic", [True, False])
+@pytest.test_arrays('float32,shape=(*),jit')
+def test23_switch_partial_eval(t, symbolic):
+    # Evaluating one output of a call and then using another one re-emits the
+    # call, which must not overwrite the evaluated output
+    UInt32 = dr.uint32_array_t(t)
+    Bool = dr.mask_t(t)
+
+    def f0(x):
+        return x > 1, x * 2
+
+    def f1(x):
+        return x > 3, x * 3
+
+    def g0(x, active):
+        return x * 2, x + 10
+
+    def g1(x, active):
+        return x * 3, x + 20
+
+    index = UInt32(0, 1, 0, 1)
+    x = t(1, 2, 3, 4)
+
+    with dr.scoped_set_flag(dr.JitFlag.SymbolicCalls, symbolic):
+        # Boolean output
+        b, y = dr.switch(index, [f0, f1], x)
+        dr.eval(b)
+        assert dr.allclose(dr.select(b, y, -1), [-1, -1, 6, 12])
+
+        # Output modified on a masked lane
+        active = Bool(False, True, True, True)
+        y, z = dr.switch(index, [g0, g1], x, active)
+        dr.eval(y)
+        y[0] = 42
+        assert dr.allclose(y + z, [42, 28, 19, 36])
