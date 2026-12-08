@@ -665,9 +665,17 @@ nb::object mean(nb::handle value, nb::handle axis, nb::handle mode, bool keepdim
         return (out * num_output) / num_input;
     }
 
-    // mean = sum / (num_input/num_output)
-    return (out * prod(shape(out), nb::none(), nb::none(), false))
-         / prod(shape(value), nb::none(), nb::none(), false);
+    // Cancel common shape factors on the host to avoid baking dynamic widths
+    nb::object n_in  = prod(shape(value), nb::none(), nb::none(), false);
+    nb::object n_out = prod(shape(out),   nb::none(), nb::none(), false);
+    if (nb::isinstance<nb::int_>(n_in) && nb::isinstance<nb::int_>(n_out)) {
+        uint64_t ni = 0, no = 0;
+        if (nb::try_cast<uint64_t>(n_in, ni) &&
+            nb::try_cast<uint64_t>(n_out, no) &&
+            no > 0 && ni % no == 0)
+            return out / nb::int_(ni / no);
+    }
+    return (out * n_out) / n_in;
 }
 
 nb::object dot(nb::handle h0, nb::handle h1, nb::handle where) {
