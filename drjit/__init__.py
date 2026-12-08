@@ -4903,7 +4903,8 @@ def func(
                 cached_backend = b
             m = _sys.modules[f'drjit.{b.name.lower()}']
             tp = m.UInt32
-            return switch(tp(0), [f], *args, label=f"{f.__name__}", **kwargs)
+            # Opaque index: a literal would let the call be devirtualized and inlined
+            return switch(opaque(tp, 0), [f], *args, label=f"{f.__name__}", **kwargs)
 
         return wrapper
 

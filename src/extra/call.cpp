@@ -63,6 +63,48 @@ static void ad_call_check_rv(JitBackend backend, size_t size,
                              vector<uint64_t> &rv,
                              const vector<uint64_t> &rv2);
 
+// Strategy 0: devirtualize a symbolic call whose target is a known literal.
+// The callable is inlined into the caller (i.e., it does not run within a
+// symbolic scope of its own), and inactive lanes are zeroed afterwards.
+static void ad_call_direct(JitBackend backend, const char *domain,
+                           const char *name, size_t size, uint32_t index,
+                           uint32_t mask_, uint32_t id, void *ptr,
+                           const vector<uint64_t> &args, vector<uint64_t> &rv,
+                           ad_call_func func, void *payload) {
+    JitVar mask_in = mask_ ? JitVar::borrow(mask_)
+                           : JitVar::steal(jit_var_bool(backend, true));
+    JitVar mask_combined =
+        JitVar::steal(jit_var_mask_apply(mask_in.index(), (uint32_t) size));
+
+    jit_log(LogLevel::InfoSym,
+            "ad_call_direct(\"%s%s%s\", index=r%u, id=%u, mask=r%u)",
+            domain ? domain : "", domain ? "::" : "", name, index, id,
+            mask_combined.index());
+
+    vector<uint64_t> rv2;
+    {
+        scoped_push_mask mask_guard(backend, mask_combined.index());
+        scoped_set_self set_self(backend, id, index);
+        func(payload, ptr, args, rv2);
+    }
+
+    ad_call_check_rv(backend, size, id - 1, rv, rv2);
+    bool has_mask = mask_ && jit_var_state(mask_) != VarState::Literal;
+    for (size_t i = 0; i < rv2.size(); ++i) {
+        uint64_t idx = rv2[i], out;
+        ad_var_check_implicit(idx);
+        if (has_mask)
+            out = ad_var_select(mask_in.index(), idx, rv[i]);
+        else if (jit_var_size((uint32_t) idx) == 1 && size != 1)
+            out = (idx >> 32) ? ad_var_add(idx, rv[i])
+                              : jit_var_resize((uint32_t) idx, size);
+        else
+            out = ad_var_copy(idx);
+        jit_var_dec_ref((uint32_t) rv[i]);
+        rv[i] = out;
+    }
+}
+
 // Strategy 1: this is a getter. turn the call into a gather operation
 static void ad_call_getter(JitBackend backend, const char *variant,
                            const char *domain, const char *name,
@@ -746,7 +788,8 @@ private:
     ad_call_cleanup m_cleanup;
 };
 
-// Generic checks, then forward either to ad_call_symbolic or ad_call_reduce
+// Generic checks, then forward to ad_call_direct, ad_call_getter,
+// ad_call_symbolic, or ad_call_reduce
 bool ad_call(JitBackend backend, const char *variant, const char *domain,
              int symbolic, size_t callable_count,
              const char *name, bool is_getter, uint32_t index, uint32_t mask,
@@ -811,8 +854,8 @@ bool ad_call(JitBackend backend, const char *variant, const char *domain,
             needs_ad |= (arg_i >> 32) != 0;
         }
 
-        if (index == 0 || size == 0 || jit_var_is_zero_literal(mask) ||
-            callable_count == 0) {
+        if (index == 0 || size == 0 || jit_var_is_zero_literal(index) ||
+            jit_var_is_zero_literal(mask) || callable_count == 0) {
             scoped_set_mask mask_guard(backend, jit_var_bool(backend, false));
             {
                 // Suppress side effects
@@ -827,6 +870,19 @@ bool ad_call(JitBackend backend, const char *variant, const char *domain,
             }
 
             return true;
+        }
+
+        VarInfo info = jit_var_info(index);
+        if (symbolic && info.state == VarState::Literal &&
+            info.literal <= callable_count && jit_flag(JitFlag::OptimizeCalls)) {
+            uint32_t id = (uint32_t) info.literal;
+            void *ptr = domain ? jit_registry_ptr(variant, domain, id)
+                               : (void *) (uintptr_t) (id - 1);
+            if (!domain || ptr) {
+                ad_call_direct(backend, domain, name, size, index, mask, id,
+                               ptr, args, rv, func, payload);
+                return true;
+            }
         }
 
         vector<bool> rv_ad;

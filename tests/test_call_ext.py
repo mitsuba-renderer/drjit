@@ -1104,3 +1104,203 @@ def test23_dispatch_partial_registry_bwd(t, symbolic):
     assert dr.all(a2.value.grad == t(0))
     assert dr.all(b2.value.grad == t(2))
     assert dr.all(b3.value.grad == t(0))
+
+
+@pytest.mark.parametrize("use_mask", [False, True])
+@pytest.test_arrays('float32,is_diff,shape=(*)')
+def test24_devirtualize_literal_self(t, use_mask, drjit_verbose, capsys):
+    pkg = get_pkg(t)
+    A, B, BasePtr = pkg.A, pkg.B, pkg.BasePtr
+    UInt32, Mask = dr.uint32_array_t(t), dr.mask_t(t)
+
+    instances = [A(), A(), A(), B()]
+    for i, inst in enumerate(instances):
+        inst.value = t(float(i + 1) * 10.0)
+    target, c_lit = instances[1], BasePtr(instances[1])
+    xi, yi = t(1, 2, 3, 4, 5), t(6, 7, 8, 9, 10)
+    mi = Mask(True, False, True, True, False) if use_mask else Mask(True)
+
+    # 1. C++ method call on literal self matches full symbolic & evaluated calls
+    capsys.readouterr()
+    xo, yo = c_lit.f_masked((xi, yi), mi)
+    transcript = capsys.readouterr().out
+    assert transcript.count('ad_call_direct(') == 1
+    assert transcript.count('jit_var_call(') == 0
+
+    xo_ref, yo_ref = dr.opaque(BasePtr, target).f_masked((xi, yi), mi)
+    with dr.scoped_set_flag(dr.JitFlag.SymbolicCalls, False):
+        xo_eval, yo_eval = c_lit.f_masked((xi, yi), mi)
+    assert dr.all(xo == xo_ref) and dr.all(yo == yo_ref)
+    assert dr.all(xo == xo_eval) and dr.all(yo == yo_eval)
+    assert dr.all(c_lit.get_self() == c_lit)
+
+    # 2. dr.dispatch traces only the target instance (all of them when OptimizeCalls=False)
+    traced = []
+    def count_dispatch(self, x, active):
+        traced.append(self)
+        return self.g(x, active)
+
+    capsys.readouterr()
+    out = dr.dispatch(c_lit, count_dispatch, xi, mi)
+    assert traced == [target] and capsys.readouterr().out.count('jit_var_call(') == 0
+
+    traced.clear()
+    with dr.scoped_set_flag(dr.JitFlag.OptimizeCalls, False):
+        out_ref = dr.dispatch(c_lit, count_dispatch, xi, mi)
+    assert len(traced) == len(instances) and dr.all(out == out_ref)
+
+    # 3. dr.switch with literal index traces only the target callable
+    sw_traced = []
+    def make_target(k):
+        def target_fn(x, active):
+            sw_traced.append(k)
+            return x + float(k)
+        return target_fn
+
+    targets = [make_target(k) for k in range(4)]
+    capsys.readouterr()
+    sw_out = dr.switch(UInt32(2), targets, xi, mi)
+    assert sw_traced == [2] and capsys.readouterr().out.count('jit_var_call(') == 0
+    with dr.scoped_set_flag(dr.JitFlag.OptimizeCalls, False):
+        assert dr.all(sw_out == dr.switch(UInt32(2), targets, xi, mi))
+
+    # 4. Inside symbolic dr.while_loop
+    traced.clear()
+    capsys.readouterr()
+    loop_out, _ = dr.while_loop(
+        (dr.zeros(t, 5), UInt32(0)),
+        lambda acc, k: k < 3,
+        lambda acc, k: (acc + dr.dispatch(c_lit, count_dispatch, xi, mi), k + 1),
+    )
+    assert traced == [target] and capsys.readouterr().out.count('jit_var_call(') == 0
+    assert dr.all(loop_out == out * 3)
+
+    # 5. Side effects respect the mask
+    buf = dr.zeros(t, 5)
+    dr.dispatch(c_lit, lambda self, active: dr.scatter_add(buf, 1.0, dr.arange(UInt32, 5)), mi)
+    assert dr.all(buf == dr.select(mi, 1, 0))
+
+
+@pytest.test_arrays('float32,is_diff,shape=(*)')
+def test25_devirtualize_literal_self_nested(t, drjit_verbose, capsys):
+    pkg = get_pkg(t)
+    A, B, BasePtr = pkg.A, pkg.B, pkg.BasePtr
+    UInt32 = dr.uint32_array_t(t)
+
+    a1, a2, b1, b2 = A(), A(), B(), B()
+    a1.value, a2.value = t(30.0), t(90.0)
+    b1.s = dr.reinterpret_array(UInt32, BasePtr(a1))
+    b2.s = dr.reinterpret_array(UInt32, BasePtr(a2))
+
+    # Literal inner calls are devirtualized while recording the outer call
+    capsys.readouterr()
+    out = BasePtr(b1, b2, b1, b2, b1).nested_self(t(1, 2, 3, 4, 5))
+    transcript = capsys.readouterr().out
+    assert transcript.count('jit_var_call(') == 1
+    assert transcript.count('ad_call_direct(') == 2
+    assert dr.all(out == t(31, 92, 33, 94, 35))
+
+
+@pytest.test_arrays('float32,is_diff,shape=(*)')
+def test26_devirtualize_literal_self_edge_cases(t):
+    pkg = get_pkg(t)
+    A, BasePtr = pkg.A, pkg.BasePtr
+    a, xi, yi = A(), t(1, 2, 3, 4), t(5, 6, 7, 8)
+
+    # Null literal pointers return zeros
+    for ptr in (BasePtr(None), dr.zeros(BasePtr, 4)):
+        xo, yo = ptr.f(xi, yi)
+        assert len(xo) == 4 and len(yo) == 4 and dr.all(xo == 0) and dr.all(yo == 0)
+
+    # Broadcast literal (size > 1) with scalar arguments broadcasts to index size
+    xo, yo = dr.full(BasePtr, a, 4).f(t(2), t(5))
+    assert len(xo) == 4 and dr.all(xo == 10) and dr.all(yo == -2)
+
+
+@pytest.mark.parametrize("use_mask", [False, True])
+@pytest.test_arrays('float32,is_diff,shape=(*)')
+def test27_devirtualize_literal_self_ad(t, use_mask):
+    pkg = get_pkg(t)
+    A, B, BasePtr = pkg.A, pkg.B, pkg.BasePtr
+    Mask = dr.mask_t(t)
+
+    a, b = A(), B()
+    mi = Mask(True, False, True, True, False) if use_mask else Mask(True)
+    mf = dr.select(mi, t(1), t(0))
+
+    # 1. Forward & backward AD with explicit + implicit dependencies
+    for mode in ("fwd", "bwd"):
+        x, y, bv = t(1, 2, 3, 4, 5), t(6, 7, 8, 9, 10), t(3.0)
+        dr.enable_grad(x, y, bv)
+        b.value = bv * 2.0
+        xo, yo = BasePtr(b).f_masked((x, y), mi)
+        go = BasePtr(b).g(x * x, mi)
+
+        if mode == "fwd":
+            dr.set_grad(x, [1, 2, 3, 4, 5])
+            dr.set_grad(y, [2, 2, 2, 2, 2])
+            dr.set_grad(bv, 10.0)
+            xg, yg, gg = dr.forward_to(xo, yo, go)
+            assert dr.allclose(xg, 6.0 * mf)
+            assert dr.allclose(yg, x * mf)
+            assert dr.allclose(gg, 32.0 * x * x * mf)
+        else:
+            dr.backward(dr.sum(xo * 2.0 + yo * 3.0 + go * 4.0))
+            assert dr.allclose(dr.grad(x), (3.0 + 48.0 * x) * mf)
+            assert dr.allclose(dr.grad(y), 6.0 * mf)
+            assert dr.allclose(dr.grad(bv), 8.0 * dr.sum(x * x * mf))
+
+    # 2. Scalar implicit AD return broadcast to vector arg size
+    av = t(4.0)
+    dr.enable_grad(av)
+    a.value = av * 3.0
+    out = BasePtr(a).g(t(1, 2, 3, 4, 5), mi)
+    assert len(out) == 5
+    dr.set_grad(out, [1, 2, 3, 4, 5])
+    dr.backward_to(av)
+    assert dr.allclose(dr.grad(av), (8 if use_mask else 15) * 3.0)
+
+
+@pytest.test_arrays('float32,is_diff,shape=(*)')
+def test28_devirtualize_literal_masked_singular_grad(t):
+    UInt32, Mask = dr.uint32_array_t(t), dr.mask_t(t)
+
+    # Inactive lane with singular derivative (sqrt at 0) produces no NaN gradient
+    # for both explicit and implicit inputs
+    s, x = t(3.0), t(1.0, 3.0)
+    dr.enable_grad(s, x)
+    out = dr.switch(UInt32(0), [lambda v, active: dr.sqrt(s - v)] * 2, x, Mask(True, False))
+    dr.backward(dr.sum(out))
+    assert dr.allclose(dr.grad(s), 0.5 / 2 ** 0.5)
+    assert dr.allclose(dr.grad(x), t(-0.5 / 2 ** 0.5, 0.0))
+
+
+@pytest.mark.parametrize("opaque", [False, True])
+@pytest.test_arrays('float32,is_diff,shape=(*)')
+def test29_devirtualize_literal_self_nested_ad(t, opaque):
+    pkg = get_pkg(t)
+    A, B, BasePtr = pkg.A, pkg.B, pkg.BasePtr
+    UInt32 = dr.uint32_array_t(t)
+
+    a1, a2, b1, b2 = A(), A(), B(), B()
+    b1.s = dr.reinterpret_array(UInt32, BasePtr(a1))
+    b2.s = dr.reinterpret_array(UInt32, BasePtr(a2))
+
+    for mode in ("fwd", "bwd"):
+        x, a1_v, a2_v = t(1, 2, 3, 4), t(10.0), t(20.0)
+        dr.enable_grad(x, a1_v, a2_v)
+        a1.value, a2.value = a1_v * 2.0, a2_v * 3.0
+        if opaque:
+            dr.make_opaque(a1.value, a2.value)
+        out = BasePtr(b1, b2, b1, b2).nested_self(x)
+
+        if mode == "fwd":
+            dr.set_grad(x, [1, 1, 1, 1])
+            dr.set_grad(a1_v, 5.0)
+            dr.set_grad(a2_v, 7.0)
+            assert dr.allclose(dr.forward_to(out), t(11, 22, 11, 22))
+        else:
+            dr.set_grad(out, [1, 2, 3, 4])
+            dr.backward_to(x, a1_v, a2_v)
+            assert dr.allclose(dr.grad(x), t(1, 2, 3, 4))
+            assert dr.allclose(dr.grad(a1_v), t(8.0)) and dr.allclose(dr.grad(a2_v), t(18.0))

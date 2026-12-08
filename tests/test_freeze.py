@@ -4651,3 +4651,33 @@ def test124_texture_filter_mode(t):
     ref = func(tex, pos)
 
     assert dr.allclose(res, ref)
+
+
+@pytest.test_arrays("float32, jit, is_diff, shape=(*)")
+@pytest.mark.parametrize("auto_opaque", [False, True])
+def test125_freeze_devirtualize_literal_self(t, auto_opaque):
+    """Literal self arguments and constant literal self inside a frozen body
+    are devirtualized without breaking replay."""
+    pkg = get_pkg(t)
+    A, B, BasePtr = pkg.A, pkg.B, pkg.BasePtr
+    Mask = dr.mask_t(t)
+
+    a1, a2, b = A(), A(), B()
+    a1.value, a2.value, b.value = t(10.0), t(50.0), t(5.0)
+    x = t(1, 2, 3, 4)
+    m = Mask(True, False, True, True)
+
+    # 1. Changing literal self argument (auto_opaque upgrades it on call 2)
+    fn = dr.freeze(lambda ptr, xv, mv: ptr.g(xv, mv), auto_opaque=auto_opaque)
+    for inst, expected in ((a1, t(10, 0, 10, 10)), (a2, t(50, 0, 50, 50)), (b, t(5, 0, 15, 20))):
+        assert dr.allclose(fn(BasePtr(inst), x, m), expected)
+    assert fn.n_recordings == (2 if auto_opaque else 1)
+
+    # 2. Constant literal self inside the frozen body
+    fn_const = dr.freeze(lambda xv, yv, mv: BasePtr(a1).f_masked((xv, yv), mv), auto_opaque=auto_opaque)
+    xo, yo = fn_const(x, t(5, 6, 7, 8), m)
+    assert dr.allclose(xo, t(10, 0, 14, 16)) and dr.allclose(yo, t(-1, 0, -3, -4))
+
+    xo, yo = fn_const(t(2, 3, 4, 5), t(1, 2, 3, 4), Mask(False, True, True, False))
+    assert dr.allclose(xo, t(0, 4, 6, 0)) and dr.allclose(yo, t(0, -3, -4, 0))
+    assert fn_const.n_recordings == 1
