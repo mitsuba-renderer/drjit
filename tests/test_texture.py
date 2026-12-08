@@ -2388,3 +2388,47 @@ def test65_bc_errors(t):
             tex.update_inplace()
         with pytest.raises(RuntimeError, match='read-only'):
             tex.write(mod.Array2u(0, 0), [mod.Float(0)] * 4)
+
+
+@pytest.test_arrays('is_diff, float32, shape=(*)')
+@pytest.mark.parametrize('channels', [1, 3, 4, 16, 27])
+def test66_ad_tex_eval_accel_fast_path(t, channels):
+    # Hardware-accelerated Texture3f.eval() with a differentiable texture tensor
+    # and detached coordinates must match use_accel=False in both primal and
+    # reverse-mode AD, and still propagate coordinate gradients when pos is diff.
+    np = pytest.importorskip('numpy')
+    mod = sys.modules[t.__module__]
+    rng = np.random.default_rng(0)
+    data_np = rng.uniform(0.1, 1.0, (8, 8, 8, channels)).astype(np.float32)
+
+    n = 256
+    pos_np = rng.uniform(0.05, 0.95, (3, n)).astype(np.float32)
+    pos = mod.Array3f(t(pos_np[0]), t(pos_np[1]), t(pos_np[2]))
+
+    # 1. Differentiable texture, detached pos (fast path)
+    results, grads = [], []
+    for use_accel in (False, True):
+        data = mod.TensorXf(data_np)
+        dr.enable_grad(data)
+        tex = mod.Texture3f(data, use_accel=use_accel)
+        out = tex.eval(pos)
+        loss = sum(dr.sum(c) for c in out)
+        dr.backward(loss)
+        results.append([np.array(c) for c in out])
+        grads.append(np.array(dr.grad(data)))
+
+    for c0, c1 in zip(results[0], results[1]):
+        assert np.allclose(c0, c1, atol=2e-2, rtol=2e-2)
+    assert np.allclose(grads[0], grads[1], atol=2e-2, rtol=2e-2)
+
+    # 2. Differentiable pos must still take the full coordinate-gradient path
+    if channels in (1, 4):
+        data = mod.TensorXf(data_np)
+        dr.enable_grad(data)
+        pos_d = mod.Array3f(t(pos_np[0]), t(pos_np[1]), t(pos_np[2]))
+        dr.enable_grad(pos_d)
+        tex = mod.Texture3f(data, use_accel=True)
+        out = tex.eval(pos_d)
+        dr.backward(sum(dr.sum(c) for c in out))
+        assert float(dr.sum(dr.abs(dr.grad(data))).array[0]) > 0.0
+        assert float(dr.sum(dr.abs(dr.grad(pos_d.x))).array[0]) > 0.0
