@@ -311,14 +311,15 @@ if (NOT (DRJIT_SANITIZE_ASAN OR DRJIT_SANITIZE_UBSAN))
       ${DRJIT_PYTHON_DST_DIR}/auto/ad.py
   )
 
-  add_custom_target(
-    drjit-auto-stub ALL DEPENDS
+  set(DRJIT_AUTO_FILES
     ${DRJIT_PYTHON_DST_DIR}/auto/__init__.pyi
     ${DRJIT_PYTHON_DST_DIR}/auto/__init__.py
     ${DRJIT_PYTHON_DST_DIR}/auto/ad.pyi
     ${DRJIT_PYTHON_DST_DIR}/auto/ad.py
     ${DRJIT_PYTHON_DST_DIR}/auto/py.typed
   )
+
+  add_custom_target(drjit-auto-stub ALL DEPENDS ${DRJIT_AUTO_FILES})
 else()
   add_custom_command(
     OUTPUT
@@ -331,9 +332,31 @@ else()
     DEPENDS drjit-copy-python-src
   )
 
-  add_custom_target(
-    drjit-auto-stub ALL DEPENDS
+  set(DRJIT_AUTO_FILES
     ${DRJIT_PYTHON_DST_DIR}/auto/__init__.py
     ${DRJIT_PYTHON_DST_DIR}/auto/ad.py
   )
+
+  add_custom_target(drjit-auto-stub ALL DEPENDS ${DRJIT_AUTO_FILES})
+endif()
+
+# ---------------- Install the Python package ----------------
+
+if (DRJIT_MASTER_PROJECT)
+  # Install from the lists above, so that the installed package matches the
+  # build (sanitizer builds have no stubs)
+  foreach(PY_FILE IN LISTS PY_FILES)
+    if ((PY_FILE MATCHES "^cuda/" AND NOT DRJIT_ENABLE_CUDA) OR
+        (PY_FILE MATCHES "^metal/" AND NOT DRJIT_ENABLE_METAL))
+      continue()
+    endif()
+    get_filename_component(PY_DIR "${PY_FILE}" DIRECTORY)
+    install(FILES "${DRJIT_PYTHON_DST_DIR}/${PY_FILE}" DESTINATION drjit/${PY_DIR})
+  endforeach()
+
+  foreach(OUT_FILE IN LISTS DRJIT_STUBS DRJIT_MARKERS DRJIT_AUTO_FILES)
+    file(RELATIVE_PATH OUT_REL "${DRJIT_PYTHON_DST_DIR}" "${OUT_FILE}")
+    get_filename_component(OUT_DIR "${OUT_REL}" DIRECTORY)
+    install(FILES "${OUT_FILE}" DESTINATION drjit/${OUT_DIR})
+  endforeach()
 endif()
