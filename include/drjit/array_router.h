@@ -1100,30 +1100,19 @@ void scatter(Target &target, const Value &value, const Index &index,
 
         if constexpr (depth_v<Value> == depth_v<Index>) {
             value.scatter_(target, uint32_array_t<Value>(index), mask, mode);
+        } else if constexpr (is_array_v<Target>) {
+            Target::template scatter_packet_<Value::Size>(
+                target, value, uint32_array_t<value_t<Value>>(index), mask, mode);
+        } else if constexpr (Value::Size != Dynamic && !is_jit_v<Value>) {
+            // A pointer has no packet scatter of its own: use the element-wise
+            // one of the value type. It recurses with the index at its
+            // original depth, so each nested layer adds its own stride.
+            Value::template scatter_packet_<Value::Size>(
+                target, value, uint32_array_t<Index>(index), mask, mode);
         } else {
-            if constexpr (is_array_v<Target>) {
-                using TargetD = std::decay_t<Target>;
-                TargetD::template scatter_packet_<Value::Size>(
-                    target, value, uint32_array_t<value_t<Value>>(index), mask, mode);
-            } else {
-                // Use the outer static array to select the generic element-wise
-                // fallback. Nested native dynamic elements recurse through
-                // scatter_(), while JIT/AD elements require an array target.
-                using ValueD = std::decay_t<Value>;
-                constexpr bool StaticOuter = ValueD::Size != Dynamic;
-                constexpr bool NativeValue =
-                    !is_jit_v<ValueD> && !is_diff_v<ValueD>;
-                if constexpr (StaticOuter && NativeValue) {
-                    // Keep the index depth so each nested packet layer applies
-                    // its own flattening stride during recursive dispatch.
-                    ValueD::template scatter_packet_<ValueD::Size>(
-                        target, value, uint32_array_t<Index>(index),
-                        mask, mode);
-                } else {
-                    static_assert(detail::false_v<ValueD>,
-                                  "Raw-pointer packet scatter requires a statically sized non-JIT/AD value");
-                }
-            }
+            static_assert(detail::false_v<Value>,
+                          "Packet scatter to a pointer requires a statically "
+                          "sized non-JIT value!");
         }
     } else if constexpr (is_drjit_struct_v<Value>) {
         static_assert(is_drjit_struct_v<Target>,
@@ -1148,16 +1137,6 @@ void scatter(Target &target, const Value &value, const Index &index,
     }
 }
 
-// Accept pointer prvalues such as buffer.data() without changing lvalue
-// overload resolution.
-template <typename Target, typename Value, typename Index,
-          typename Mask = mask_t<Index>,
-          enable_if_t<std::is_pointer_v<Target>> = 0>
-void scatter(Target &&target, const Value &value, const Index &index,
-             const Mask &mask = true, ReduceMode mode = ReduceMode::Auto) {
-    scatter(target, value, index, mask, mode);
-}
-
 template <typename Index>
 Index scatter_inc(Index &target, const Index &index, const mask_t<Index> &mask = true) {
     static_assert(is_jit_v<Index> && std::is_same_v<scalar_t<Index>, uint32_t> && depth_v<Index> == 1);
@@ -1177,9 +1156,17 @@ void scatter_reduce(ReduceOp op, Target &target, const Value &value,
 
         if constexpr (depth_v<Value> == depth_v<Index>) {
             value.scatter_reduce_(target, index, mask, op, mode);
-        } else {
+        } else if constexpr (is_array_v<Target>) {
             Target::template scatter_reduce_packet_<Value::Size>(
                 target, value, uint32_array_t<Target>(index), mask, op, mode);
+        } else if constexpr (Value::Size != Dynamic && !is_jit_v<Value>) {
+            // See scatter()
+            Value::template scatter_reduce_packet_<Value::Size>(
+                target, value, uint32_array_t<Index>(index), mask, op, mode);
+        } else {
+            static_assert(detail::false_v<Value>,
+                          "Packet scatter to a pointer requires a statically "
+                          "sized non-JIT value!");
         }
     } else if constexpr (is_integral_v<Index> && detail::is_arithmetic_v<scalar_t<Value>>) {
         if (mask) {
@@ -1229,6 +1216,33 @@ void scatter_reduce(ReduceOp op, Target &target, const Value &value,
 template <typename Target, typename Value, typename Index,
           typename Mask = mask_t<Index>>
 void scatter_add(Target &target, const Value &value, const Index &index,
+                 const Mask &mask = true, ReduceMode mode = ReduceMode::Auto) {
+    scatter_reduce(ReduceOp::Add, target, value, index, mask, mode);
+}
+
+// Also accept pointer prvalues such as buffer.data() as targets, without
+// changing overload resolution for lvalues
+template <typename Target, typename Value, typename Index,
+          typename Mask = mask_t<Index>,
+          enable_if_t<std::is_pointer_v<Target>> = 0>
+void scatter(Target &&target, const Value &value, const Index &index,
+             const Mask &mask = true, ReduceMode mode = ReduceMode::Auto) {
+    scatter(target, value, index, mask, mode);
+}
+
+template <typename Target, typename Value, typename Index,
+          typename Mask = mask_t<Index>,
+          enable_if_t<std::is_pointer_v<Target>> = 0>
+void scatter_reduce(ReduceOp op, Target &&target, const Value &value,
+                    const Index &index, const Mask &mask = true,
+                    ReduceMode mode = ReduceMode::Auto) {
+    scatter_reduce(op, target, value, index, mask, mode);
+}
+
+template <typename Target, typename Value, typename Index,
+          typename Mask = mask_t<Index>,
+          enable_if_t<std::is_pointer_v<Target>> = 0>
+void scatter_add(Target &&target, const Value &value, const Index &index,
                  const Mask &mask = true, ReduceMode mode = ReduceMode::Auto) {
     scatter_reduce(ReduceOp::Add, target, value, index, mask, mode);
 }

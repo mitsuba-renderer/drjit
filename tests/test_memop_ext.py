@@ -43,6 +43,7 @@ def test01_gather(t, fn, packet):
 @pytest.test_arrays('float32,is_diff,shape=(*)')
 @pytest.mark.parametrize('fn,packet', [('scatter', False),
                                        ('packet_scatter', True),
+                                       ('packet_scatter3', True),
                                        ('packet_scatter_dynamic', True)])
 def test02_scatter(t, fn, packet):
     pkg = get_pkg(t)
@@ -51,13 +52,14 @@ def test02_scatter(t, fn, packet):
     acc = dr.zeros(t, 6)
 
     if packet:
+        n = 3 if fn == 'packet_scatter3' else 2
         index = UInt32(0, 1)
-        vals = [t(10, 20), t(30, 40)]
-        vals_r = [t(10, 20), t(30, 40)]
+        vals = [t(10, 20), t(30, 40), t(50, 60)][:n]
+        vals_r = [t(10, 20), t(30, 40), t(50, 60)][:n]
         dr.enable_grad(target, target_r, *vals, *vals_r)
-        r = getattr(pkg, fn)(target, vals[0], vals[1], index)
+        r = getattr(pkg, fn)(target, *vals, index)
         for j, v_r in enumerate(vals_r):
-            dr.scatter_reduce(dr.ReduceOp.Add, acc, v_r, index * 2 + j)
+            dr.scatter_reduce(dr.ReduceOp.Add, acc, v_r, index * n + j)
     else:
         index = UInt32(0, 5)
         vals, vals_r = [t(10, 20)], [t(10, 20)]
@@ -125,3 +127,26 @@ def test07_packet_scatter_assign(t):
     result = pkg.packet_scatter_assign(target, t(10, 20), t(30, 40), index)
 
     assert dr.allclose(result, t(10, 30, 20, 40))
+
+
+def test08_nested_packet_scatter_add_ptr():
+    with dr.detail.scoped_rtld_deepbind():
+        pkg = pytest.importorskip("memop_ext")
+
+    result = pkg.nested_packet_scatter_add_ptr()
+
+    assert list(result) == [
+        3, 11, 19, 27,
+        5, 13, 21, 29,
+        7, 15, 23, 31,
+        9, 17, 25, 33,
+    ]
+
+
+def test09_deep_nested_packet_scatter_max_ptr():
+    with dr.detail.scoped_rtld_deepbind():
+        pkg = pytest.importorskip("memop_ext")
+
+    result = pkg.deep_nested_packet_scatter_max_ptr()
+
+    assert list(result) == [max(8, i) for i in range(1, 17)]

@@ -13,6 +13,7 @@ template <JitBackend Backend> void bind(nb::module_ m) {
     using Float = dr::DiffArray<Backend, float>;
     using UInt32 = dr::uint32_array_t<Float>;
     using Array2f = dr::Array<Float, 2>;
+    using Array3f = dr::Array<Float, 3>;
     using Pair = std::pair<Float, Float>;
 
     m.def("gather", [](Float source, UInt32 index) {
@@ -31,6 +32,11 @@ template <JitBackend Backend> void bind(nb::module_ m) {
 
     m.def("packet_scatter", [](Float target, Float v0, Float v1, UInt32 index) {
         dr::scatter_reduce(ReduceOp::Add, target, Array2f(v0, v1), index);
+        return target;
+    });
+
+    m.def("packet_scatter3", [](Float target, Float v0, Float v1, Float v2, UInt32 index) {
+        dr::scatter_reduce(ReduceOp::Add, target, Array3f(v0, v1, v2), index);
         return target;
     });
 
@@ -109,6 +115,43 @@ NB_MODULE(memop_ext, m) {
         UInt32D index = dr::arange<UInt32D>(2);
         std::array<float, 6> target { };
         dr::scatter(target.data(), Vector3fD(x, y, z), index);
+        return target;
+    });
+
+    m.def("nested_packet_scatter_add_ptr", []() {
+        using FloatP = dr::Packet<float, 4>;
+        using Int32P = dr::Packet<int32_t, 4>;
+        using Vector4fP = dr::Array<FloatP, 4>;
+
+        std::array<float, 16> target;
+        target.fill(1.f);
+        Vector4fP value(
+            FloatP(1.f, 2.f, 3.f, 4.f),
+            FloatP(5.f, 6.f, 7.f, 8.f),
+            FloatP(9.f, 10.f, 11.f, 12.f),
+            FloatP(13.f, 14.f, 15.f, 16.f));
+
+        float *ptr = target.data();
+        dr::scatter_reduce(ReduceOp::Add, ptr, value, Int32P(0, 1, 2, 3));
+        dr::scatter_add(target.data(), value, Int32P(0, 1, 2, 3));
+        return target;
+    });
+
+    m.def("deep_nested_packet_scatter_max_ptr", []() {
+        using FloatP = dr::Packet<float, 4>;
+        using Int32P = dr::Packet<int32_t, 4>;
+        using Vector2fP = dr::Array<FloatP, 2>;
+        using Matrix2fP = dr::Array<Vector2fP, 2>;
+
+        std::array<float, 16> target;
+        target.fill(8.f);
+        Matrix2fP value(
+            Vector2fP(FloatP(1.f, 5.f, 9.f, 13.f),
+                      FloatP(2.f, 6.f, 10.f, 14.f)),
+            Vector2fP(FloatP(3.f, 7.f, 11.f, 15.f),
+                      FloatP(4.f, 8.f, 12.f, 16.f)));
+
+        dr::scatter_reduce(ReduceOp::Max, target.data(), value, Int32P(0, 1, 2, 3));
         return target;
     });
 

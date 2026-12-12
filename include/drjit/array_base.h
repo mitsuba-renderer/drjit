@@ -915,7 +915,7 @@ template <typename Value_, bool IsMask_, typename Derived_> struct ArrayBaseT {
                                        const Mask &mask, ReduceOp op, ReduceMode mode) {
         DRJIT_CHKSCALAR("scatter_reduce_packet_");
         for (size_t i = 0; i < N; ++i)
-            scatter_reduce(target, source.entry(i), fmadd(index, (uint32_t) N, (uint32_t) i), mask, op, mode);
+            scatter_reduce(op, target, source.entry(i), fmadd(index, (uint32_t) N, (uint32_t) i), mask, mode);
     }
 
 
