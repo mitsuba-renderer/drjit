@@ -105,7 +105,7 @@ nb::object FunctionRecording::record(nb::handle func, nb::handle root,
 
     nb::object output;
     {
-        ProfilerPhase profiler2("dr.freeze(): executing function");
+        PyProfilerPhase profiler2("dr.freeze(): executing function");
         state_unlock_guard guard;
         output = call_python(func,
                              PyTuple_GetItem(root.ptr(), 0),
@@ -178,7 +178,7 @@ nb::object FrozenFunction::operator()(nb::args args, nb::kwargs kwargs) {
     if (!enabled)
         return call_python(env.func, args, kwargs);
 
-    ProfilerPhase profiler("drjit.freeze()");
+    PyProfilerPhase profiler("drjit.freeze()");
 
     // Kernel freezing can be disabled with ``JitFlag::KernelFreezing``. Nested
     // calls to frozen functions are ignored and baked into the current
@@ -188,7 +188,7 @@ nb::object FrozenFunction::operator()(nb::args args, nb::kwargs kwargs) {
 
     // Call the function without recording it
     if (!freeze) {
-        ProfilerPhase profiler2("drjit.freeze(): executing function");
+        PyProfilerPhase profiler2("drjit.freeze(): executing function");
         state_lock_guard guard;
         ADScopeContext ad_scope(drjit::ADScope::Isolate, 0, nullptr, -1, true);
         state_unlock_guard guard2;

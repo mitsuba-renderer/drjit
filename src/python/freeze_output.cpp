@@ -25,7 +25,7 @@ static bool var_equal(const Layout &out, const Node &a, const uint32_t *out_bind
 drjit::vector<uint32_t> plan_outputs(Layout &out, const uint32_t *out_bindings,
                                      const Layout &in,
                                      const uint32_t *in_bindings) {
-    ProfilerPhase profile("plan_outputs()");
+    PyProfilerPhase profile("plan_outputs()");
 
     uint32_t begin = out.input_begin, end = (uint32_t) out.nodes.size(),
              n_in = (uint32_t) in.nodes.size();
@@ -431,14 +431,14 @@ struct InputUpdater : OutputWalker {
 } // namespace
 
 nb::object construct_output(const Layout &out, const uint32_t *values) {
-    ProfilerPhase profile("construct_output()");
+    PyProfilerPhase profile("construct_output()");
     OutputConstructor c(out, values);
     return c.visit();
 }
 
 void update_input(const Layout &out, nb::handle input,
                   const uint32_t *values) {
-    ProfilerPhase profile("update_input()");
+    PyProfilerPhase profile("update_input()");
     InputUpdater u(out, values);
     u.visit(input);
     u.visit_registry();

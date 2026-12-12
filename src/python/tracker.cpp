@@ -29,6 +29,9 @@
 
 using index64_vector = dr::detail::index64_vector;
 
+// drjit-core defines a different global 'Variable' (src/internal.h)
+namespace {
+
 /**
  * This struct represents the state of Python object encountered during PyTree
  * traversal. It could store a Dr.Jit array, a Python list/dict, etc.
@@ -104,6 +107,8 @@ struct Variable {
     Variable(const Variable &v) = delete;
     Variable &operator=(const Variable &) = delete;
 };
+
+} // anonymous namespace
 
 /// Hash function for ``dr::string`` based on the builtin STL string hasher
 struct StringHash {
