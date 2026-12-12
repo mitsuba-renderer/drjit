@@ -550,7 +550,9 @@ class _LRCache(Dict[Tuple[Type[dr.ArrayBase], float], dr.ArrayBase]):
             elif scale_o is None:
                 scale_o = arg
             else:
-                scale_o *= arg
+                # don't `*=`: `scale_o` may alias a parameter's stored
+                # learning rate, which `*=` would decay on every step
+                scale_o = scale_o * arg
 
         key = (tp, scale_f)
         result = self.get(key, None)
@@ -742,7 +744,7 @@ class RMSProp(Optimizer[dr.ArrayBase]):
 
        \\begin{align*}
            \\mathbf{m}_{i+1} &= \\alpha \\cdot \\mathbf{m}_i + (1-\\alpha)\\cdot\\mathbf{g}_{i+1}^2\\\\
-           \\mathbf{p}_{i+1} &= \\mathbf{p}_i - \\frac{\\eta}{\\sqrt{\\mathbf{m}_{i+1}+\\varepsilon}}\\, \\mathbf{g}_{i+1},
+           \\mathbf{p}_{i+1} &= \\mathbf{p}_i - \\frac{\\eta}{\\sqrt{\\mathbf{m}_{i+1}}+\\varepsilon}\\, \\mathbf{g}_{i+1},
        \\end{align*}
 
 
@@ -835,11 +837,7 @@ class RMSProp(Optimizer[dr.ArrayBase]):
             -1.0,
         )
 
-        # Use a faster approximation for tiny epsilon values
-        if self.epsilon <= 1e-6:
-            step = grad * dr.rsqrt(m_t + self.epsilon**2)
-        else:
-            step = grad / (dr.sqrt(m_t) + self.epsilon)
+        step = grad / (dr.sqrt(m_t) + self.epsilon)
 
         # Construct new parameter value and reattach to AD graph
         return dr.fma(step, scale, value), m_t
@@ -898,7 +896,7 @@ class Adam(Optimizer[Tuple[int, dr.ArrayBase, dr.ArrayBase, Optional[dr.ArrayBas
        \\begin{align*}
            \\mathbf{m}_{i+1} &= \\beta_1 \\cdot \\mathbf{m}_i + (1-\\beta_1)\\cdot\\mathbf{g}_{i+1}\\\\
            \\mathbf{v}_{i+1} &= \\beta_2 \\cdot \\mathbf{v}_i + (1-\\beta_2)\\cdot\\mathbf{g}_{i+1}^2\\\\
-           \\mathbf{p}_{i+1} &= \\mathbf{p}_i - \\eta \\frac{\\sqrt{1-\\beta_2^{i+1}}}{1-\\beta_1^{i+1}} \\frac{\\mathbf{m}_{i+1}}{\\sqrt{\\mathbf{v}_{i+1}}+\\varepsilon},
+           \\mathbf{p}_{i+1} &= \\mathbf{p}_i - \\eta \\frac{\\sqrt{1-\\beta_2^{i+1}}}{1-\\beta_1^{i+1}} \\frac{\\mathbf{m}_{i+1}}{\\sqrt{\\mathbf{v}_{i+1}}+\\varepsilon\\sqrt{1-\\beta_2^{i+1}}},
        \\end{align*}
 
     where :math:`\\mathbf{p}_i` is the parameter value at iteration :math:`i`,
@@ -1048,15 +1046,14 @@ class Adam(Optimizer[Tuple[int, dr.ArrayBase, dr.ArrayBase, Optional[dr.ArrayBas
             HighPrec = Base
         else:
             HighPrec = dr.float64_array_t(dr.leaf_t(grad))
-        ema_factor = Base(
-            -dr.sqrt(1 - HighPrec(self.beta_2) ** t) /
-                    (1 - HighPrec(self.beta_1) ** t)
-        )
+        bc1 = 1 - HighPrec(self.beta_1) ** t
+        bc2_sqrt = dr.sqrt(1 - HighPrec(self.beta_2) ** t)
         scale = cache.product(
             dr.leaf_t(grad),  # Desired type
             lr,
-            ema_factor,
+            Base(-bc2_sqrt / bc1),
         )
+        eps = cache.product(Base, self.epsilon, Base(bc2_sqrt))
 
         # Determine which second moment estimate to use for normalization
         v_max: Optional[dr.ArrayBase] = None
@@ -1071,11 +1068,7 @@ class Adam(Optimizer[Tuple[int, dr.ArrayBase, dr.ArrayBase, Optional[dr.ArrayBas
         else:
             v_tm = v_t
 
-        # Use a faster approximation for tiny epsilon values
-        if self.epsilon <= 1e-6:
-            step = m_t * dr.rsqrt(v_tm + self.epsilon**2)
-        else:
-            step = m_t / (dr.sqrt(v_tm) + self.epsilon)
+        step = m_t / (dr.sqrt(v_tm) + eps)
 
         return dr.fma(step, scale, value), (t, m_t, v_t, v_max)
 
@@ -1154,7 +1147,7 @@ class AdamW(Adam):
        \\begin{align*}
            \\mathbf{m}_{i+1} &= \\beta_1 \\cdot \\mathbf{m}_i + (1-\\beta_1)\\cdot\\mathbf{g}_{i+1}\\\\
            \\mathbf{v}_{i+1} &= \\beta_2 \\cdot \\mathbf{v}_i + (1-\\beta_2)\\cdot\\mathbf{g}_{i+1}^2\\\\
-           \\mathbf{p}_{i+1} &= \\mathbf{p}_i - \\eta \\frac{\\sqrt{1-\\beta_2^{i+1}}}{1-\\beta_1^{i+1}} \\frac{\\mathbf{m}_{i+1}}{\\sqrt{\\mathbf{v}_{i+1}}+\\varepsilon} - \\eta \\lambda \\mathbf{p}_i,
+           \\mathbf{p}_{i+1} &= \\mathbf{p}_i - \\eta \\frac{\\sqrt{1-\\beta_2^{i+1}}}{1-\\beta_1^{i+1}} \\frac{\\mathbf{m}_{i+1}}{\\sqrt{\\mathbf{v}_{i+1}}+\\varepsilon\\sqrt{1-\\beta_2^{i+1}}} - \\eta \\lambda \\mathbf{p}_i,
        \\end{align*}
 
     where :math:`\\mathbf{p}_i` is the parameter value at iteration :math:`i`,

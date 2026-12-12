@@ -229,6 +229,49 @@ def test05_rmsprop(t):
 
 
 @pytest.test_arrays("is_diff,float,shape=(*),float32")
+def test05b_rmsprop_small_grad(t):
+    # Spot-check RMSProp against PyTorch with small gradients (comparable to default eps=1e-8)
+    #
+    # Reference:
+    #
+    # import torch
+    #
+    # x = torch.Tensor([1.0])
+    # x.requires_grad_()
+    # opt = torch.optim.RMSprop(lr=0.02, params=(x,))
+    #
+    # for _ in range(10):
+    #     opt.zero_grad()
+    #     loss = 1e-7 * (x - 2)**2
+    #     loss.backward()
+    #     opt.step()
+    #     print(f'{x[0].item()}, ', end='')
+
+    x = t(1)
+    opt = RMSProp(lr=0.02, params={"x": x})
+
+    xv = []
+    for _ in range(10):
+        dr.backward(1e-7 * (opt["x"] - 2) ** 2)
+        opt.step()
+        xv.append(opt["x"][0])
+
+    ref = [
+        1.1333333253860474,
+        1.2285969257354736,
+        1.3048696517944336,
+        1.3690266609191895,
+        1.4245071411132812,
+        1.4733377695083618,
+        1.516838788986206,
+        1.5559316873550415,
+        1.5912929773330688,
+        1.6234389543533325,
+    ]
+    assert dr.allclose(xv, ref)
+
+
+@pytest.test_arrays("is_diff,float,shape=(*),float32")
 def test06_adam(t):
     # Spot-check a run of the Adam optimizer against PyTorch
     #
@@ -313,6 +356,48 @@ def test06b_adam_amsgrad(t):
     ]
     assert dr.allclose(xv, ref)
 
+
+@pytest.test_arrays("is_diff,float,shape=(*),float32")
+def test06c_adam_small_grad(t):
+    # Spot-check Adam against PyTorch with small gradients (comparable to default eps=1e-8)
+    #
+    # Reference:
+    #
+    # import torch
+    #
+    # x = torch.Tensor([1.0])
+    # x.requires_grad_()
+    # opt = torch.optim.Adam(lr=0.5, params=(x,))
+    #
+    # for _ in range(10):
+    #     opt.zero_grad()
+    #     loss = 1e-8 * (x - 2)**2
+    #     loss.backward()
+    #     opt.step()
+    #     print(f'{x[0].item()}, ', end='')
+
+    x = t(1)
+    opt = Adam(lr=0.5, params={"x": x})
+
+    xv = []
+    for _ in range(10):
+        dr.backward(1e-8 * (opt["x"] - 2) ** 2)
+        opt.step()
+        xv.append(opt["x"][0])
+
+    ref = [
+        1.3333332538604736,
+        1.6387817859649658,
+        1.9056930541992188,
+        2.123138427734375,
+        2.283219814300537,
+        2.3842251300811768,
+        2.430891990661621,
+        2.4319348335266113,
+        2.397340774536133,
+        2.336829662322998,
+    ]
+    assert dr.allclose(xv, ref)
 
 
 @pytest.test_arrays("is_diff,float,shape=(*),float32")
@@ -459,3 +544,19 @@ def test12_promote_fp16(optimizer_class, promote_fp16, t):
     if not success:
         print(f"  Target: {target}, Final: {final_value[0]:.8f}")
     assert success
+
+
+@pytest.test_arrays("is_diff,float32,shape=(*)")
+def test13_array_valued_lr(t):
+    # An array-valued learning rate is stored by reference. Ensure that the
+    # optimizer does not scale it in place while assembling the step size.
+    lr = dr.opaque(t, 1e-2)
+    opt = Adam(lr=lr, params={"x": t(1)})
+
+    prev = t(1)
+    for _ in range(4):
+        dr.backward(dr.sum(dr.square(opt["x"])))
+        opt.step()
+        assert dr.allclose(lr, 1e-2)
+        assert dr.all(opt["x"] < prev)
+        prev = dr.detach(opt["x"])
