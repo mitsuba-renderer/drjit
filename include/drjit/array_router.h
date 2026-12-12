@@ -1129,10 +1129,13 @@ void scatter(Target &target, const Value &value, const Index &index,
                       "provide a suitable DRJIT_STRUCT() declaration?");
 
         if (mask) {
-            if constexpr (is_array_v<Target>)
+            if constexpr (is_array_v<Target>) {
                 target.set_entry(index, value);
-            else
+            } else {
+                static_assert(!std::is_const_v<std::remove_pointer_t<Target>>,
+                              "scatter(): the target points to const data!");
                 ((Value *) target)[index] = value;
+            }
         }
     }
 }
@@ -1200,10 +1203,13 @@ void scatter_reduce(ReduceOp op, Target &target, const Value &value,
                 return Value{}; // Never reached, but silences compiler warnings
             };
 
-            if constexpr (is_array_v<Target>)
+            if constexpr (is_array_v<Target>) {
                 target[index] = func(target[index], value);
-            else
+            } else {
+                static_assert(!std::is_const_v<std::remove_pointer_t<Target>>,
+                              "scatter_reduce(): the target points to const data!");
                 ((Value *) target)[index] = func(((Value *) target)[index], value);
+            }
         }
     } else {
         static_assert(
