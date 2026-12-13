@@ -754,7 +754,7 @@ static void run_builder(LayoutBuilder &b, const char *what, Walk &&walk) {
 std::shared_ptr<Layout>
 build_input_layout(nb::handle root, nb::tuple arg_names, JitBackend backend,
                    const Layout *prev, bool force_all, SlotBindings &bindings) {
-    ProfilerPhase profile("build_input_layout()");
+    PyProfilerPhase profile("build_input_layout()");
     bindings.release();
     auto layout = std::make_shared<Layout>();
     Layout &s   = *layout;
@@ -964,7 +964,7 @@ Layout build_output_layout(
     nb::handle output, nb::handle input, nb::tuple arg_names,
     JitBackend backend, const tsl::robin_set<uint32_t, UInt32Hasher> &postponed,
     SlotBindings &bindings) {
-    ProfilerPhase profile("build_output_layout()");
+    PyProfilerPhase profile("build_output_layout()");
 
     Layout s;
     s.jit_flags = jit_flags();

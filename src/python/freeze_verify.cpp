@@ -376,7 +376,7 @@ struct LayoutVerifier {
 
 bool verify_layout(const Layout &s, nb::handle root,
                    VerifierScratch &scratch, SlotBindings &bindings) {
-    ProfilerPhase profile("verify_layout()");
+    PyProfilerPhase profile("verify_layout()");
     try {
         if (s.jit_flags != jit_flags())
             mismatch(Mismatch::NoNode, "the JIT flags changed");

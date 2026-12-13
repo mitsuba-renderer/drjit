@@ -239,8 +239,9 @@ struct state_unlock_guard {
     ~state_unlock_guard() { jit_state_lock(); }
 };
 
+// drjit-core defines a different global 'ProfilerPhase' (src/profile.h)
 /// Reports the enclosing scope as a range to an attached profiler
-struct ProfilerPhase {
-    ProfilerPhase(const char *name) { jit_profile_range_push(name); }
-    ~ProfilerPhase() { jit_profile_range_pop(); }
+struct PyProfilerPhase {
+    PyProfilerPhase(const char *name) { jit_profile_range_push(name); }
+    ~PyProfilerPhase() { jit_profile_range_pop(); }
 };
