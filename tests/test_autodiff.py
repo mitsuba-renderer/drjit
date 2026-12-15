@@ -2271,3 +2271,51 @@ def test141_permute_gather_accumulates_grad(t, n):
     dr.backward(dr.sum(dr.sum(dr.unravel(ArrayNf, x))))
     dr.backward(dr.sum(dr.gather(t, x, UInt32(0, 0))))
     assert dr.all(x.grad == t([3] + [1] * (size - 1)))
+
+
+@pytest.test_arrays('is_diff, float32, shape=(*)')
+def test142_custom_op_preserves_diagnostic_flags(t):
+    # CustomOp eval/forward/backward must preserve non-recording diagnostic
+    # flags (KernelHistory, LaunchBlocking, Debug) rather than masking them off.
+    seen = {}
+
+    class InspectFlagsOp(dr.CustomOp):
+        def eval(self, x):
+            seen['eval'] = (
+                dr.flag(dr.JitFlag.KernelHistory),
+                dr.flag(dr.JitFlag.LaunchBlocking),
+                dr.flag(dr.JitFlag.Debug),
+            )
+            return x * 2.0
+
+        def forward(self):
+            seen['forward'] = (
+                dr.flag(dr.JitFlag.KernelHistory),
+                dr.flag(dr.JitFlag.LaunchBlocking),
+                dr.flag(dr.JitFlag.Debug),
+            )
+            self.set_grad_out(self.grad_in('x') * 2.0)
+
+        def backward(self):
+            seen['backward'] = (
+                dr.flag(dr.JitFlag.KernelHistory),
+                dr.flag(dr.JitFlag.LaunchBlocking),
+                dr.flag(dr.JitFlag.Debug),
+            )
+            self.set_grad_in('x', self.grad_out() * 2.0)
+
+    with (dr.scoped_set_flag(dr.JitFlag.KernelHistory, True),
+          dr.scoped_set_flag(dr.JitFlag.LaunchBlocking, True),
+          dr.scoped_set_flag(dr.JitFlag.Debug, True)):
+        x = dr.arange(t, 16)
+        dr.enable_grad(x)
+        y = dr.custom(InspectFlagsOp, x)
+        dr.backward(dr.sum(y))
+        assert seen['eval'] == (True, True, True)
+        assert seen['backward'] == (True, True, True)
+
+        x2 = dr.arange(t, 16)
+        dr.enable_grad(x2)
+        y2 = dr.custom(InspectFlagsOp, x2)
+        dr.forward(x2)
+        assert seen['forward'] == (True, True, True)

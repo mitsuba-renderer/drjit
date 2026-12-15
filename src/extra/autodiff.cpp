@@ -5016,8 +5016,12 @@ bool ad_release_one_output(dr::detail::CustomOpBase *op) {
 struct scoped_set_flags {
     uint32_t backup;
     scoped_set_flags(uint32_t flags) : backup(jit_flags()) {
-        flags &= ~(uint32_t) JitFlag::SymbolicScope;
-        flags |= backup & (uint32_t) JitFlag::SymbolicScope;
+        constexpr uint32_t preserve =
+            (uint32_t) JitFlag::SymbolicScope |
+            (uint32_t) JitFlag::KernelHistory |
+            (uint32_t) JitFlag::PrintIR;
+        flags &= ~preserve;
+        flags |= backup & preserve;
         jit_set_flags(flags);
     }
 
