@@ -426,6 +426,19 @@ void ad_tex_eval(VarType query_type, uint32_t dim, uint32_t channels_stored,
         // hardware texture lookups are used.
         Float *scratch_mem = (Float *) alloca(sizeof(Float) * channels_out);
         tex_scratch<Float> scratch(scratch_mem, channels_out);
+        // When the primal comes from the hardware lookup and pos has no grad,
+        // avoid expanding the migrated texture's symbolic view by reattaching zero.
+        bool pos_grad = false;
+        for (uint32_t k = 0; k < dim; ++k)
+            pos_grad |= (pos_idx[k] >> 32) != 0;
+        if (accel && !pos_grad) {
+            uint32_t vj = (uint32_t) value;
+            uint64_t zero = 0;
+            Float zlit = Float::steal(jit_var_literal(
+                ops.backend, jit_var_type(vj), &zero, 1, 0));
+            ops.value = reattach(zlit, ops.value);
+        }
+
         dr::detail::tex_eval(ops, pos, result.data(), scratch.data());
 
         if (accel) {
