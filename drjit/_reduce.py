@@ -164,19 +164,21 @@ def tensor_reduce(
             'tensor_reduce(): \'mode\' must be "symbolic", "evaluated", or None.'
         )
 
+    contiguous = len(block_strides) == 1 and block_strides[0] == 1
+
     if in_size == out_size:
         # No-op
         out_array = in_array
-    elif len(block_strides) == 1 and block_strides[0] == 1 and \
+    elif contiguous and 0 in axis:
+        # The block spans the entire array. The leading axis may change when
+        # replaying a frozen function, hence don't specify a fixed block size.
+        out_array = dr.reduce(op, in_array, 0, mode)
+    elif contiguous and \
         (dr.backend_v(in_array) not in (dr.JitBackend.CUDA, dr.JitBackend.Metal) or
-         block_size & (block_size - 1) == 0):
+         block_size & (block_size - 1) == 0 or out_size == 1):
         # The requested reduction is also doable via dr.block_reduce(), which
         # is going to be more optimized than the other strategies in this file.
         out_array = dr.block_reduce(op, in_array, block_size, mode)
-    elif out_size == 1:
-        # The requested reduction is also doable via dr.reduce() in 1D, which
-        # is going to be more optimized than the other strategies in this file.
-        out_array = dr.reduce(op, in_array, 0, mode)
     elif symbolic:
         index = dr.arange(Index, in_size)
         offset = dr.zeros(Index, in_size)
@@ -301,7 +303,8 @@ def prefix_reduce(
     if strides[axis] == 1:
         result = dr.block_prefix_reduce(
             op=op,
-            block_size=shape[axis],
+            # Scans along the leading axis cover the entire array (0)
+            block_size=shape[axis] if axis > 0 else 0,
             value=value.array,
             exclusive=exclusive,
             reverse=reverse

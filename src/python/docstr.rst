@@ -1481,8 +1481,7 @@
     - :py:attr:`drjit.ReduceOp.And`: ``[a[0], a[0] & a[1], ...]`` (integer arrays only).
 
     The reduction is furthermore *blocked*, which means that it restarts after
-    ``block_size`` entries. To reduce the entire array, simply set
-    ``block_size=len(value)``.
+    ``block_size`` entries. Set ``block_size=0`` to reduce the entire array.
 
     Finally, the reduction can optionally be done from the *end* of each block
     by specifying ``reverse=True``.
@@ -1496,7 +1495,8 @@
     Args:
         value (object): A Dr.Jit array or PyTree
 
-        block_size (int): The size of contiguous blocks to be reduced.
+        block_size (int): The size of contiguous blocks to be reduced, or
+          zero to reduce the entire array.
 
         exclusive (bool): Specifies whether or not the prefix sum should
           be exclusive (the default) or inclusive.
@@ -1526,7 +1526,10 @@
 
     When ``block_size < len(values)``, the array is treated as a sequence of
     contiguous blocks of ``block_size`` elements that are sorted independently.
-    Set ``block_size = len(values)`` to sort the entire array as a single block.
+    Set ``block_size=0`` to sort the entire array as a single block.
+    The
+    block then also adapts to the array size when replaying a
+    :py:func:`frozen function <drjit.freeze>`.
 
     .. note::
 
@@ -1559,7 +1562,8 @@
           array of bucket indices. Every element must satisfy
           ``0 <= values[i] < bucket_count``.
 
-        block_size (int): Number of elements per independent sorting block.
+        block_size (int): Number of elements per independent sorting block, or
+          zero to sort the entire array.
 
         bucket_count (int): Number of distinct buckets. Must be a power of two
           and match the range of ``values``.

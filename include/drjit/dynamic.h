@@ -306,6 +306,9 @@ struct DynamicArray
         if constexpr (IsMask) {
             drjit_fail("Unsupported argument type!");
         } else {
+            if (block_size == 0)
+                block_size = m_size > 0 ? (uint32_t) m_size : 1;
+
             size_t blocks = (m_size + block_size - 1) / block_size;
             DynamicArray result;
             result.init_(m_size);

@@ -1815,8 +1815,9 @@ _RANK_SORT_MAX_BLOCK = 256
 def _radix_sort_blocks(ordinal, block_size, inactive, return_indices):
     """
     Multi-pass radix sort of each block of ``block_size`` elements of the
-    unsigned array ``ordinal`` using ``block_mkperm``. Elements flagged in
-    the optional ``inactive`` array move to the end of their block.
+    unsigned array ``ordinal`` using ``block_mkperm``. A block size of zero
+    refers to the entire array. Elements flagged in the optional ``inactive``
+    array move to the end of their block.
 
     Returns the permutation if ``return_indices`` is set and the sorted
     ordinals otherwise.
@@ -1865,8 +1866,8 @@ def _radix_sort_blocks(ordinal, block_size, inactive, return_indices):
 
 def _radix_sort(arr, block_size, descending, return_indices, where=True):
     """
-    Stable sort of the flat array ``arr``. When block_size < len(arr),
-    independently sorts contiguous groups of block_size elements.
+    Stable sort of the flat array ``arr``. Independently sorts contiguous
+    groups of ``block_size`` elements, or the entire array if it is zero.
 
     An optional ``where`` mask moves inactive elements to the end of their
     block (in stable order) regardless of their value.
@@ -1885,7 +1886,7 @@ def _radix_sort(arr, block_size, descending, return_indices, where=True):
     bits = itemsize_v(arr_tp) * 8
     n = len(arr)
 
-    if n <= 1 or block_size <= 1:
+    if n <= 1 or block_size == 1:
         if return_indices:
             UInt32 = uint32_array_t(arr_tp)
             return arange(UInt32, n)
@@ -1905,8 +1906,8 @@ def _radix_sort(arr, block_size, descending, return_indices, where=True):
         UInt32 = uint32_array_t(arr_tp)
         inactive = select(mask_t(arr_tp)(where), UInt32(0), UInt32(1))
 
-    if block_size <= _RANK_SORT_MAX_BLOCK:
-        index = _rank_sort_blocks(ordinal, block_size, inactive)
+    if (block_size or n) <= _RANK_SORT_MAX_BLOCK:
+        index = _rank_sort_blocks(ordinal, block_size or n, inactive)
         if return_indices:
             return index
         ordinal = gather(type(ordinal), ordinal, index)
@@ -1925,14 +1926,18 @@ def _radix_sort(arr, block_size, descending, return_indices, where=True):
 
 
 def _sort_tensor_prep(value, axis):
-    """Normalize axis and rotate the target axis to the last position."""
+    """
+    Normalize axis and rotate the target axis to the last position. Also
+    returns the block size, which is zero for 1D tensors (entire array).
+    """
     shape = value.shape
     ndim = len(shape)
     if axis < 0:
         axis += ndim
     if axis != ndim - 1:
         value = moveaxis(value, axis, -1)
-    return value, value.shape, axis
+    shape = value.shape
+    return value, shape, axis, shape[-1] if ndim > 1 else 0
 
 
 def sort(value: ArrayT, /, axis: int = -1, descending: bool = False) -> ArrayT:
@@ -1958,14 +1963,14 @@ def sort(value: ArrayT, /, axis: int = -1, descending: bool = False) -> ArrayT:
         object: A sorted copy of the input with the same type and shape.
     '''
     if is_tensor_v(value):
-        value, shape, axis = _sort_tensor_prep(value, axis)
+        value, shape, axis, block_size = _sort_tensor_prep(value, axis)
         result = type(value)(
-            _radix_sort(value.array, shape[-1], descending, return_indices=False), shape)
+            _radix_sort(value.array, block_size, descending, return_indices=False), shape)
         if axis != len(shape) - 1:
             result = moveaxis(result, -1, axis)
         return result
     else:
-        return _radix_sort(value, len(value), descending, return_indices=False)
+        return _radix_sort(value, 0, descending, return_indices=False)
 
 
 def argsort(value: ArrayBase, /, axis: int = -1, descending: bool = False) -> ArrayBase:
@@ -1992,15 +1997,17 @@ def argsort(value: ArrayBase, /, axis: int = -1, descending: bool = False) -> Ar
         sorting indices.
     '''
     if is_tensor_v(value):
-        value, shape, axis = _sort_tensor_prep(value, axis)
+        value, shape, axis, block_size = _sort_tensor_prep(value, axis)
         UInt32 = uint32_array_t(type(value.array))
-        raw = _radix_sort(value.array, shape[-1], descending, return_indices=True)
-        result = tensor_t(UInt32)(raw % shape[-1], shape)
+        index = _radix_sort(value.array, block_size, descending, return_indices=True)
+        if block_size:
+            index %= block_size
+        result = tensor_t(UInt32)(index, shape)
         if axis != len(shape) - 1:
             result = moveaxis(result, -1, axis)
         return result
     else:
-        return _radix_sort(value, len(value), descending, return_indices=True)
+        return _radix_sort(value, 0, descending, return_indices=True)
 
 
 def _median_blocks(inner, block_size, return_index, where):

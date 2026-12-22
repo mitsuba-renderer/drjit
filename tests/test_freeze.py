@@ -4651,3 +4651,47 @@ def test124_texture_filter_mode(t):
     ref = func(tex, pos)
 
     assert dr.allclose(res, ref)
+
+
+@pytest.test_arrays("uint32, jit, tensor")
+@pytest.mark.parametrize("shapes", [
+    (300, 600),              # Flat array
+    ((300,), (600,)),        # 1D tensor
+    ((1, 300), (2, 300))     # Going from one to multiple rows
+])
+@pytest.mark.parametrize("func", [
+    lambda x: dr.sort(x),
+    lambda x: dr.argsort(x),
+    lambda x: dr.cumsum(x, axis=-1),
+    lambda x: dr.sum(x, axis=-1)
+])
+def test125_block_size(t, func, shapes):
+    """
+    Operations on entire arrays must adapt to the array size during replay,
+    while those on the rows of a tensor must preserve the row size.
+    """
+    frozen = dr.freeze(func)
+
+    for shape in shapes:
+        x = (dr.arange(dr.array_t(t), dr.prod(shape)) * 7919) % 10007
+        if isinstance(shape, tuple):
+            x = t(x, shape)
+        dr.eval(x)
+        res, ref = frozen(x), func(x)
+        assert res.shape == ref.shape and dr.all(res == ref, axis=None)
+
+    assert frozen.n_recordings == 1
+
+
+@pytest.test_arrays("uint32, jit, shape=(*)")
+def test126_all_any(t):
+    """dr.all() and dr.any() must consider every array entry during replay"""
+    frozen = dr.freeze(lambda x: (dr.any(x), dr.all(~x)))
+
+    for i in range(4):
+        x = dr.arange(t, 16) == i
+        dr.eval(x)
+        any_x, all_not_x = frozen(x)
+        assert any_x[0] and not all_not_x[0]
+
+    assert frozen.n_recordings == 1

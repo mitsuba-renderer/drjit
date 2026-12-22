@@ -1356,3 +1356,13 @@ def test42_simd_mode(t):
             assert dr.allclose(dr.block_reduce(op, x * 2, block_size, mode="simd"),
                                dr.block_reduce(op, x * 2, block_size))
     assert dr.allclose(dr.block_sum(x * 2, 12, mode="simd"), dr.block_sum(x * 2, 12))
+
+
+@pytest.test_arrays("uint32, shape=(*)", "bool, shape=(*)")
+def test43_reduce_bitwise(t):
+    """Bitwise reductions of an entire array"""
+    is_bool = dr.is_mask_v(t)
+    values = (True, False, True) if is_bool else (0b110, 0b100, 0b101)
+    x = t(*values)
+    assert dr.all(dr.reduce(dr.ReduceOp.Or, x) == (True if is_bool else 0b111))
+    assert dr.all(dr.reduce(dr.ReduceOp.And, x) == (False if is_bool else 0b100))

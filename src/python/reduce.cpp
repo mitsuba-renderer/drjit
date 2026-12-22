@@ -125,6 +125,19 @@ static_assert(
 
 static_assert(sizeof(reductions) == sizeof(Reduction) * (size_t) ReduceOpExt::OpCount);
 
+/// Reduce a flat integer array using a bitwise AND/OR operation
+static void bitwise_reduce(const ArraySupplement &s, ReduceOp op,
+                           const ArrayBase *in, ArrayBase *out) {
+    if (s.index) {
+        uint64_t index = ad_var_reduce((JitBackend) s.backend, (VarType) s.type,
+                                       op, s.index(in));
+        s.init_index(index, out);
+        ad_var_dec_ref(index);
+    } else {
+        s.block_reduce(in, op, (uint32_t) s.len(in), 0, out);
+    }
+}
+
 // Forward declaration
 nb::object reduce(uint32_t op, nb::handle h, nb::handle axis, nb::handle mode,
                   bool keepdims, nb::handle where);
@@ -276,6 +289,14 @@ nb::object reduce(uint32_t op, nb::handle h, nb::handle axis_, nb::handle mode,
             axis_ = nb::int_(0);
         else
             axis_ = nb::none();
+    }
+
+    // Bitwise reductions of masks are equivalent to dr.all() and dr.any()
+    if ((op == (uint32_t) ReduceOp::And || op == (uint32_t) ReduceOp::Or) &&
+        is_drjit_type(tp) && (VarType) supp(tp).type == VarType::Bool) {
+        op = (uint32_t) (op == (uint32_t) ReduceOp::And ? ReduceOpExt::All
+                                                        : ReduceOpExt::Any);
+        mode = Py_None;
     }
 
     const Reduction &red = reductions[op];
@@ -508,7 +529,13 @@ nb::object reduce(uint32_t op, nb::handle h, nb::handle axis_, nb::handle mode,
                     }
 
                     result = nb::inst_alloc(tp);
-                    ((ArraySupplement::UnaryOp) op_fn)(hp, inst_ptr(result));
+                    if (op == (uint32_t) ReduceOp::And ||
+                        op == (uint32_t) ReduceOp::Or) {
+                        // The associated 'ArrayOp' entries are binary operators
+                        bitwise_reduce(s, (ReduceOp) op, hp, inst_ptr(result));
+                    } else {
+                        ((ArraySupplement::UnaryOp) op_fn)(hp, inst_ptr(result));
+                    }
                     nb::inst_mark_ready(result);
                 }
             } else {

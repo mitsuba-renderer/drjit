@@ -760,6 +760,7 @@ template <typename T> T block_sum(const T &value, size_t block_size, int symboli
     return block_reduce(ReduceOp::Add, value, block_size, symbolic);
 }
 
+/// A block size of zero refers to the entire array
 template <typename T> T block_prefix_reduce(ReduceOp op, const T &value, uint32_t block_size, bool exclusive = true, bool reverse = false) {
     if constexpr (is_traversable_v<T>) {
         T result;
@@ -781,7 +782,7 @@ template <typename T> T block_prefix_sum(const T &value, uint32_t block_size, bo
 }
 
 template <typename T> T prefix_sum(const T &value, bool exclusive = true, bool reverse = false) {
-    return block_prefix_reduce(ReduceOp::Add, value, uint32_t(value.size()), exclusive, reverse);
+    return block_prefix_reduce(ReduceOp::Add, value, 0, exclusive, reverse);
 }
 
 //! @}
