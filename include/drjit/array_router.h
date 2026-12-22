@@ -1083,9 +1083,19 @@ void scatter(Target &target, const Value &value, const Index &index,
 
         if constexpr (depth_v<Value> == depth_v<Index>) {
             value.scatter_(target, uint32_array_t<Value>(index), mask, mode);
-        } else {
+        } else if constexpr (is_array_v<Target>) {
             Target::template scatter_packet_<Value::Size>(
                 target, value, uint32_array_t<value_t<Value>>(index), mask, mode);
+        } else if constexpr (Value::Size != Dynamic && !is_jit_v<Value>) {
+            // A pointer has no packet scatter of its own: use the element-wise
+            // one of the value type. It recurses with the index at its
+            // original depth, so each nested layer adds its own stride.
+            Value::template scatter_packet_<Value::Size>(
+                target, value, uint32_array_t<Index>(index), mask, mode);
+        } else {
+            static_assert(detail::false_v<Value>,
+                          "Packet scatter to a pointer requires a statically "
+                          "sized non-JIT value!");
         }
     } else if constexpr (is_drjit_struct_v<Value>) {
         static_assert(is_drjit_struct_v<Target>,
@@ -1102,10 +1112,13 @@ void scatter(Target &target, const Value &value, const Index &index,
                       "provide a suitable DRJIT_STRUCT() declaration?");
 
         if (mask) {
-            if constexpr (is_array_v<Target>)
+            if constexpr (is_array_v<Target>) {
                 target.set_entry(index, value);
-            else
+            } else {
+                static_assert(!std::is_const_v<std::remove_pointer_t<Target>>,
+                              "scatter(): the target points to const data!");
                 ((Value *) target)[index] = value;
+            }
         }
     }
 }
@@ -1129,9 +1142,17 @@ void scatter_reduce(ReduceOp op, Target &target, const Value &value,
 
         if constexpr (depth_v<Value> == depth_v<Index>) {
             value.scatter_reduce_(target, index, mask, op, mode);
-        } else {
+        } else if constexpr (is_array_v<Target>) {
             Target::template scatter_reduce_packet_<Value::Size>(
                 target, value, uint32_array_t<Target>(index), mask, op, mode);
+        } else if constexpr (Value::Size != Dynamic && !is_jit_v<Value>) {
+            // See scatter()
+            Value::template scatter_reduce_packet_<Value::Size>(
+                target, value, uint32_array_t<Index>(index), mask, op, mode);
+        } else {
+            static_assert(detail::false_v<Value>,
+                          "Packet scatter to a pointer requires a statically "
+                          "sized non-JIT value!");
         }
     } else if constexpr (is_integral_v<Index> && detail::is_arithmetic_v<scalar_t<Value>>) {
         if (mask) {
@@ -1165,10 +1186,13 @@ void scatter_reduce(ReduceOp op, Target &target, const Value &value,
                 return Value{}; // Never reached, but silences compiler warnings
             };
 
-            if constexpr (is_array_v<Target>)
+            if constexpr (is_array_v<Target>) {
                 target[index] = func(target[index], value);
-            else
+            } else {
+                static_assert(!std::is_const_v<std::remove_pointer_t<Target>>,
+                              "scatter_reduce(): the target points to const data!");
                 ((Value *) target)[index] = func(((Value *) target)[index], value);
+            }
         }
     } else {
         static_assert(
@@ -1181,6 +1205,33 @@ void scatter_reduce(ReduceOp op, Target &target, const Value &value,
 template <typename Target, typename Value, typename Index,
           typename Mask = mask_t<Index>>
 void scatter_add(Target &target, const Value &value, const Index &index,
+                 const Mask &mask = true, ReduceMode mode = ReduceMode::Auto) {
+    scatter_reduce(ReduceOp::Add, target, value, index, mask, mode);
+}
+
+// Also accept pointer prvalues such as buffer.data() as targets, without
+// changing overload resolution for lvalues
+template <typename Target, typename Value, typename Index,
+          typename Mask = mask_t<Index>,
+          enable_if_t<std::is_pointer_v<Target>> = 0>
+void scatter(Target &&target, const Value &value, const Index &index,
+             const Mask &mask = true, ReduceMode mode = ReduceMode::Auto) {
+    scatter(target, value, index, mask, mode);
+}
+
+template <typename Target, typename Value, typename Index,
+          typename Mask = mask_t<Index>,
+          enable_if_t<std::is_pointer_v<Target>> = 0>
+void scatter_reduce(ReduceOp op, Target &&target, const Value &value,
+                    const Index &index, const Mask &mask = true,
+                    ReduceMode mode = ReduceMode::Auto) {
+    scatter_reduce(op, target, value, index, mask, mode);
+}
+
+template <typename Target, typename Value, typename Index,
+          typename Mask = mask_t<Index>,
+          enable_if_t<std::is_pointer_v<Target>> = 0>
+void scatter_add(Target &&target, const Value &value, const Index &index,
                  const Mask &mask = true, ReduceMode mode = ReduceMode::Auto) {
     scatter_reduce(ReduceOp::Add, target, value, index, mask, mode);
 }
