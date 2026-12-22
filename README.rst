@@ -13,6 +13,10 @@ Dr.Jit — A Just-In-Time-Compiler for Differentiable Rendering
    :target: https://pypi.org/pypi/drjit
    :alt: PyPI
 
+.. image:: https://img.shields.io/badge/Changelog-Link-green
+   :target: https://drjit.readthedocs.io/en/latest/changelog.html
+   :alt: Changelog
+
 .. raw:: html
 
     <p align="center">

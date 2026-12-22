@@ -21,7 +21,7 @@ DrJit 1.6.0 (unreleased)
   - MIP-mapped textures can adopt a *Laplacian pyramid* basis following the
     paper `Practical Inverse Rendering of Textured and Translucent Appearance
     <https://doi.org/10.1145/3730855>`__ by Weier et al. This technique
-    accelerates and stabilizies optimization of problems that perform
+    accelerates and stabilizes optimization of problems that perform
     filtered texture lookups. See the associated
     :ref:`documentation section <texture_laplacian>` for more details.
     (commit `cd0cc2 <https://github.com/mitsuba-renderer/drjit/commit/cd0cc2b343eeced20710f67a63d23e6d82a3496e>`__).
@@ -36,7 +36,7 @@ DrJit 1.6.0 (unreleased)
 
   - The internal state machine of the texture classes was redesigned. Textures
     now migrate their data to the GPU when possible and expose their contents
-    readback expression that requires no storage.
+    through a readback expression that requires no storage.
     The interaction with :py:func:`@dr.freeze
     <freeze>` was improved so that these symbolic expressions are never evaluated.
     This avoids redundant copies and roughly halves memory usage.
@@ -50,7 +50,7 @@ DrJit 1.6.0 (unreleased)
     `9e110e <https://github.com/mitsuba-renderer/drjit/commit/9e110e21616a19722183fa8350924c3316709467>`__,
     Dr.Jit-Core commit `0c2f1e <https://github.com/mitsuba-renderer/drjit-core/commit/0c2f1ed8751039c18adeff24b828f023fb41da38>`__).
 
-- The frontend part of :py:func:`@dr.freeze <freeze>` frontend was redesigned.
+- The frontend part of :py:func:`@dr.freeze <freeze>` was redesigned.
   Launching a previously recorded function is now significantly cheaper. Diagnostics
   and error messages are more intuitive because they refer to user inputs by name. The
   :ref:`documentation <freeze>` was rewritten to be more approachable.
@@ -70,7 +70,7 @@ DrJit 1.6.0 (unreleased)
   Dr.Jit-Core previously handed one giant source file containing all callables
   to the backend, it now generates many individual compilation units and
   compiles and caches them all in parallel. The LLVM backend switched to
-  ORCv2/JITLink and caches LZ4-compressed object standard object files
+  ORCv2/JITLink and caches LZ4-compressed standard object files
   (ELF, COFF, Mach-O), which enables :ref:`low-level debugging and inspection
   <inspect_kernels>`. These features require LLVM 18 or newer.
   (Dr.Jit-Core commits
@@ -165,6 +165,9 @@ DrJit 1.6.0 (unreleased)
   reductions via :py:func:`dr.sum() <sum>` or :py:func:`dr.block_reduce()
   <block_reduce>` and can reduce memory traffic by up to a factor of 32.
   These reductions also accept ``mode="simd"`` to combine both steps.
+  (commits `423018 <https://github.com/mitsuba-renderer/drjit/commit/4230185d1ee7b4940d3c6e3a607bad69fdfbe6fc>`__,
+  `8faee9 <https://github.com/mitsuba-renderer/drjit/commit/8faee907d0c9b7ea7ab9f2fb97877c18d224ab7a>`__,
+  Dr.Jit-Core commit `11c374 <https://github.com/mitsuba-renderer/drjit-core/commit/11c3743b3d8c6bfeb5e5027daf8f125382dd634d>`__).
 
 - New functions :py:func:`dr.expm1() <expm1>` and :py:func:`dr.log1p()
   <log1p>` that evaluate :math:`e^x-1` and :math:`\log(1+x)` without the
@@ -178,7 +181,7 @@ DrJit 1.6.0 (unreleased)
   semantics of Python and NumPy, where the result has the sign of the divisor.
   (commit `45aca1 <https://github.com/mitsuba-renderer/drjit/commit/45aca1b152b2a3f692802819a42d6d904bb15991>`__).
 
-- Added uthe color space conversion functions :py:func:`dr.rgb_to_hsv() <rgb_to_hsv>`,
+- Added the color space conversion functions :py:func:`dr.rgb_to_hsv() <rgb_to_hsv>`,
   :py:func:`dr.hsv_to_rgb() <hsv_to_rgb>`, :py:func:`dr.rgb_to_hsl()
   <rgb_to_hsl>`, and :py:func:`dr.hsl_to_rgb() <hsl_to_rgb>`. The header ``drjit/color.h`` provides C++
   versions of these routines and of the Oklab conversions.
@@ -189,7 +192,7 @@ DrJit 1.6.0 (unreleased)
   :py:func:`dr.transform_decompose_qr() <transform_decompose_qr>`
   complements :py:func:`dr.transform_decompose() <transform_decompose>`
   by decomposing an affine transformation into separate scale, shear,
-  rotation, and translation components. Both also have C++ conterparts.
+  rotation, and translation components. Both also have C++ counterparts.
   (commit `01ab82 <https://github.com/mitsuba-renderer/drjit/commit/01ab82f33b357f0f953f5749634236a0187cf413>`__).
 
 - Tensor slice assignment (e.g. ``t[1:3, :, 2] = value``) now broadcasts the
@@ -243,6 +246,9 @@ DrJit 1.6.0 (unreleased)
   Metal backend has lower kernel launch overheads. Forward-mode
   differentiation through a sequence of packet scatters no longer launches
   one kernel per scatter. Dr.Jit constant-folds ``x/x`` in fast math mode.
+  The LLVM backend parallelizes large memory fills and copies (2 MiB or more).
+  Compiling Metal and LLVM kernels and waiting for events no longer blocks
+  other threads that use Dr.Jit.
   (commits `e639bd <https://github.com/mitsuba-renderer/drjit/commit/e639bda8c88056d81bb91442032444922888b232>`__,
   `5be4ff <https://github.com/mitsuba-renderer/drjit/commit/5be4ff91d156d5fe65bf3ed4bd2d3658e4ea54e5>`__,
   Dr.Jit-Core commits
@@ -250,7 +256,19 @@ DrJit 1.6.0 (unreleased)
   `ac975a <https://github.com/mitsuba-renderer/drjit-core/commit/ac975a833d8b3904e49a3d03fa8c81a44bb8a32a>`__,
   `79725c <https://github.com/mitsuba-renderer/drjit-core/commit/79725cf95815258f6c22048a53e87b2a29789d99>`__,
   `55a8fc <https://github.com/mitsuba-renderer/drjit-core/commit/55a8fc8593c243b34f7b8f7474bd935d0fea8f77>`__,
-  `78065d <https://github.com/mitsuba-renderer/drjit-core/commit/78065d873ca6c34640c1adbc9e4cd43aaccd132d>`__).
+  `78065d <https://github.com/mitsuba-renderer/drjit-core/commit/78065d873ca6c34640c1adbc9e4cd43aaccd132d>`__,
+  `a74fb8 <https://github.com/mitsuba-renderer/drjit-core/commit/a74fb8a066f35e2e9f72de81d3bc7f22c1415a5c>`__,
+  `a5d4bb <https://github.com/mitsuba-renderer/drjit-core/commit/a5d4bbdcff1872158bed8de5bc8442dbe7ad4385>`__,
+  `dd77a3 <https://github.com/mitsuba-renderer/drjit-core/commit/dd77a33fdb7dc67a2450dbbfcc1f7bf54829ab35>`__).
+
+- Dividing a floating point array by a constant no longer turns into a
+  multiplication by the reciprocal when this could change the result. Set
+  :py:attr:`JitFlag.FastMath` to always perform this optimization.
+  (Dr.Jit-Core commit `0d2c96 <https://github.com/mitsuba-renderer/drjit-core/commit/0d2c967d7739968db746ed51305aab2cb675385d>`__).
+
+- :py:func:`dr.whos() <whos>` now also reports the memory usage of hardware
+  textures.
+  (Dr.Jit-Core commit `b25443 <https://github.com/mitsuba-renderer/drjit-core/commit/b25443792120f0fdd7b84bafb740e3db841be8ce>`__).
 
 - Ray tracing. Dr.Jit-Core can now compile custom
   shape intersection functions for the Embree, OptiX, and Metal backends,
@@ -302,10 +320,22 @@ DrJit 1.6.0 (unreleased)
 
 - :py:func:`dr.meshgrid() <meshgrid>` accepts 1D tensors and then returns
   N-D tensors consistent with the behavior of this operation in NumPy.
+  (commit `d49553 <https://github.com/mitsuba-renderer/drjit/commit/d4955395d1817525937dd3cc206bd1c0cebcab10>`__).
 
 - The new :py:mod:`drjit.quad` module and the C++ header ``drjit/quad.h``
   provide Gauss-Legendre, Gauss-Lobatto, composite Simpson and Chebyshev
   quadrature rules. These were previously part of Mitsuba.
+  (commit `f11990 <https://github.com/mitsuba-renderer/drjit/commit/f11990b55cfbe72bae8ec4a080d6d86e9da4597a>`__).
+
+- The :py:class:`Adam <drjit.opt.Adam>`, :py:class:`AdamW <drjit.opt.AdamW>`,
+  and :py:class:`RMSProp <drjit.opt.RMSProp>` optimizers now handle the
+  ``epsilon`` parameter like PyTorch. Adam and AdamW add it to the square root
+  of the *bias-corrected* second moment. All three optimizers previously
+  switched to a reciprocal square root approximation when ``epsilon`` was
+  ``1e-6`` or smaller, which has been removed. Optimization trajectories may
+  change slightly as a result.
+  (commits `27be82 <https://github.com/mitsuba-renderer/drjit/commit/27be82cd0ebb58ebfdf357a1263a8917101a1670>`__,
+  `bc304d <https://github.com/mitsuba-renderer/drjit/commit/bc304d0c6841fdf95aecb65022fde419c334c266>`__).
 
 - Python 3.9 is no longer supported. Dr.Jit now requires Python 3.10 or newer.
 
@@ -316,23 +346,30 @@ DrJit 1.6.0 (unreleased)
   `2f53eb <https://github.com/mitsuba-renderer/drjit-core/commit/2f53ebb97041ff2c30d25e33baf92ee322b1e340>`__,
   `7f3943 <https://github.com/mitsuba-renderer/drjit-core/commit/7f3943605b5772bb6c10e5166289212b77c0deb5>`__,
   `33becf <https://github.com/mitsuba-renderer/drjit-core/commit/33becf972a63fd12843c0659d82f0f20f616b030>`__,
-  `0d2c96 <https://github.com/mitsuba-renderer/drjit-core/commit/0d2c967d7739968db746ed51305aab2cb675385d>`__,
   `092858 <https://github.com/mitsuba-renderer/drjit-core/commit/0928581aecff595ae78e65b3a71c92db3a7fe194>`__,
   `5da22a <https://github.com/mitsuba-renderer/drjit-core/commit/5da22ae1d76b1b7bd0dc31a9dba8c4c33bf97aca>`__,
   `b26ffb <https://github.com/mitsuba-renderer/drjit-core/commit/b26ffb0736f2b35d9044eec584263d4513ddcc94>`__,
   `e6677f <https://github.com/mitsuba-renderer/drjit-core/commit/e6677faacaa8f7f143e0b3a482782fdcd7b789fe>`__,
   `f5b3f7 <https://github.com/mitsuba-renderer/drjit-core/commit/f5b3f7698723f5e9857991d3615606875ad50902>`__,
   `01645c <https://github.com/mitsuba-renderer/drjit-core/commit/01645cad65a2eb865d2f9c421734b58d93948b7a>`__,
-  `dd77a3 <https://github.com/mitsuba-renderer/drjit-core/commit/dd77a33fdb7dc67a2450dbbfcc1f7bf54829ab35>`__,
   `7afd90 <https://github.com/mitsuba-renderer/drjit-core/commit/7afd9080e939b94e1bc0443c2d1d3a39a47e89a7>`__,
   `be9a04 <https://github.com/mitsuba-renderer/drjit-core/commit/be9a04d4fc75f8d03bbc507b6ce921b8e907c066>`__,
-  `b25443 <https://github.com/mitsuba-renderer/drjit-core/commit/b25443792120f0fdd7b84bafb740e3db841be8ce>`__,
   `959b4f <https://github.com/mitsuba-renderer/drjit-core/commit/959b4f525081159ef5350846fe6faac7ba9d0f7f>`__,
   `15b269 <https://github.com/mitsuba-renderer/drjit-core/commit/15b26958a8dc5a81f93b5cbd474c71535b3738f6>`__,
   `ab56aa <https://github.com/mitsuba-renderer/drjit-core/commit/ab56aaa279c23114306c879a04a456db4a2a9212>`__,
   `3f7b10 <https://github.com/mitsuba-renderer/drjit-core/commit/3f7b101751238f61a931709fb5728397b964eac4>`__,
   `d4f187 <https://github.com/mitsuba-renderer/drjit-core/commit/d4f187002d8714d73b157f269874f2823699d6b1>`__,
-  `b19a59 <https://github.com/mitsuba-renderer/drjit-core/commit/b19a591bd51b44cf3082af764f3cf5f545bf9bbe>`__).
+  `b19a59 <https://github.com/mitsuba-renderer/drjit-core/commit/b19a591bd51b44cf3082af764f3cf5f545bf9bbe>`__,
+  `551cdf <https://github.com/mitsuba-renderer/drjit-core/commit/551cdfe05280021821a1c59454ff842551a8a86a>`__,
+  `1feeb0 <https://github.com/mitsuba-renderer/drjit-core/commit/1feeb021d24a17a4ffc2b9cab79652cea920021a>`__,
+  `7e10a6 <https://github.com/mitsuba-renderer/drjit-core/commit/7e10a6b8cdefb2e6c20ed4a6e41d9d7d5f6034c1>`__,
+  `e9d6c2 <https://github.com/mitsuba-renderer/drjit-core/commit/e9d6c2f3ff8dd62b01eef8e99264e7516fce8318>`__,
+  `6f6a55 <https://github.com/mitsuba-renderer/drjit-core/commit/6f6a557853e99d6038097ed949a9a6c57130a6e2>`__,
+  `b330fc <https://github.com/mitsuba-renderer/drjit-core/commit/b330fc320f443af7fa9f3c7dc9b3224ff2021f90>`__,
+  `29f9ff <https://github.com/mitsuba-renderer/drjit-core/commit/29f9ff6dd354f099f0d3644dac58bfed4d0af61d>`__,
+  `6819f3 <https://github.com/mitsuba-renderer/drjit-core/commit/6819f319c5e19877e644daa6be7609ab661d0135>`__,
+  `63ac0c <https://github.com/mitsuba-renderer/drjit-core/commit/63ac0c0847cd60920ca433ad0b46692ec5a999fd>`__,
+  `6ec377 <https://github.com/mitsuba-renderer/drjit-core/commit/6ec3772ea56d12b7c2de59f19858113380f67268>`__).
 
 - Miscellaneous minor fixes in Dr.Jit.
   (commits `f8fe71 <https://github.com/mitsuba-renderer/drjit/commit/f8fe719562d0ecffe66bbe5afff8a37caf87f22e>`__,
@@ -353,6 +390,12 @@ DrJit 1.6.0 (unreleased)
   `39f7fc <https://github.com/mitsuba-renderer/drjit/commit/39f7fca225c7e676f9278efe39239da441a2472d>`__,
   `315af5 <https://github.com/mitsuba-renderer/drjit/commit/315af5ccd7a197f9b99a0b75cfdc82c4e10cd42c>`__,
   `e3979c <https://github.com/mitsuba-renderer/drjit/commit/e3979c81e40125c8116658531e9ad3112a53e84b>`__,
+  `847afb <https://github.com/mitsuba-renderer/drjit/commit/847afbfc4ee20be0af141dc8749348b7a98bb39f>`__,
+  `60226c <https://github.com/mitsuba-renderer/drjit/commit/60226c15b109398de435b7d43d3d3bb55943fb8a>`__,
+  `db1902 <https://github.com/mitsuba-renderer/drjit/commit/db190224d4b2f29ac8c55297f67c71e240f522e6>`__,
+  `7eadfa <https://github.com/mitsuba-renderer/drjit/commit/7eadfadc5ebd88ab1f263c79e1c24f49ebfdf2e5>`__,
+  `f8dcb6 <https://github.com/mitsuba-renderer/drjit/commit/f8dcb6238f7f823a4129a49d365ef55d4a43d2e7>`__,
+  `6f7cbc <https://github.com/mitsuba-renderer/drjit/commit/6f7cbc2e51d3dccff49d104a4f6635d50b8465bd>`__,
   PRs `#519 <https://github.com/mitsuba-renderer/drjit/pull/519>`__,
   `#525 <https://github.com/mitsuba-renderer/drjit/pull/525>`__,
   `#527 <https://github.com/mitsuba-renderer/drjit/pull/527>`__,
