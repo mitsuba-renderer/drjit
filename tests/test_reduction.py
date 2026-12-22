@@ -1,3 +1,5 @@
+import ctypes
+import mmap
 import drjit as dr
 import pytest
 import sys
@@ -1356,3 +1358,121 @@ def test42_simd_mode(t):
             assert dr.allclose(dr.block_reduce(op, x * 2, block_size, mode="simd"),
                                dr.block_reduce(op, x * 2, block_size))
     assert dr.allclose(dr.block_sum(x * 2, 12, mode="simd"), dr.block_sum(x * 2, 12))
+
+
+# The tests below check that dr.all()/dr.any() neither modify nor read past
+# zero-copy mapped NumPy arrays: the boolean block reduction processes 4 bytes
+# at a time and used to pad its input in place.
+
+_PROT_NONE = 0  # Not exported by every Python version's mmap module.
+_PROT_READ = 1
+
+# All residues modulo 4, multiple words, page-straddling and multi-block sizes
+_MAPPED_SIZES = [1, 2, 3, 4, 13, 4099, 100003]
+
+if sys.platform == 'linux':
+    _LIBC = ctypes.CDLL(None, use_errno=True)
+    _LIBC.mprotect.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+
+# Mappings stay alive until interpreter exit: NumPy views hold buffer exports
+# that prevent closing them, and Dr.Jit may still reference the memory.
+_mappings = []
+
+
+def _bool_patterns(n):
+    """Yields inputs for which dr.all()/dr.any() are true and false."""
+    import numpy as np
+    ones = np.ones(n, dtype=np.bool_)
+    zeros = np.zeros(n, dtype=np.bool_)
+    last_false = ones.copy()
+    last_false[-1] = False
+    last_true = zeros.copy()
+    last_true[-1] = True
+    yield ones
+    yield zeros
+    yield last_false
+    yield last_true
+
+
+def _check_all_any(x, values):
+    assert bool(dr.all(x)) == bool(values.all())
+    assert bool(dr.any(x)) == bool(values.any())
+
+
+def _guarded_bool_array(n, prot):
+    """Returns a bool array of size 'n' that ends right before a 'prot' page."""
+    import numpy as np
+    page = mmap.PAGESIZE
+    npages = (n + page - 1) // page
+    mm = mmap.mmap(-1, (npages + 1) * page)
+    _mappings.append(mm)
+    base = ctypes.addressof(ctypes.c_char.from_buffer(mm))
+    if _LIBC.mprotect(base + npages * page, page, prot) != 0:
+        raise OSError(ctypes.get_errno(), 'mprotect failed')
+    return np.frombuffer(mm, dtype=np.bool_, count=n,
+                         offset=npages * page - n)
+
+
+@pytest.mark.skipif(not dr.has_backend(dr.JitBackend.LLVM),
+                    reason='LLVM backend unavailable')
+@pytest.mark.parametrize('n', _MAPPED_SIZES)
+@pytest.mark.parametrize('offset', [0, 1, 2, 3])
+def test43_all_any_mapped_slice(n, offset):
+    # The array is a view into a larger buffer: the reduction must neither
+    # change the surrounding bytes nor let them affect the result.
+    np = pytest.importorskip('numpy')
+    for values in _bool_patterns(n):
+        for fill in (False, True):
+            buf = np.full(offset + n + 8, fill, dtype=np.bool_)
+            buf[offset:offset + n] = values
+            before = buf.copy()
+            _check_all_any(dr.llvm.Bool(buf[offset:offset + n]), values)
+            np.testing.assert_array_equal(buf, before)
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='uses mmap/mprotect')
+@pytest.mark.skipif(not dr.has_backend(dr.JitBackend.LLVM),
+                    reason='LLVM backend unavailable')
+@pytest.mark.parametrize('n', _MAPPED_SIZES)
+@pytest.mark.parametrize('prot', [_PROT_NONE, _PROT_READ],
+                         ids=['prot_none', 'prot_read'])
+def test44_all_any_mapped_guard_page(n, prot):
+    # The array ends right before an inaccessible or read-only page. It is
+    # passed to dr.all()/dr.any() directly, so no kernel reads it first.
+    pytest.importorskip('numpy')
+    buf = _guarded_bool_array(n, prot)
+    for values in _bool_patterns(n):
+        buf[:] = values
+        _check_all_any(dr.llvm.Bool(buf), values)
+
+
+@pytest.mark.skipif(not dr.has_backend(dr.JitBackend.LLVM),
+                    reason='LLVM backend unavailable')
+@pytest.mark.parametrize('n', [5, 13, 1001])
+@pytest.mark.parametrize('fill', [False, True])
+def test45_all_any_mapped_frozen_replay(n, fill):
+    # A frozen function replays the recorded reduction directly on new
+    # inputs, which must not pad a mapped array in place either.
+    np = pytest.importorskip('numpy')
+
+    @dr.freeze
+    def reduce(x):
+        return dr.any(x), dr.all(x)
+
+    # Record with an array allocated by Dr.Jit (which needs no copy)
+    recorded = dr.arange(dr.llvm.UInt32, 8) < 4
+    dr.eval(recorded)
+    any_, all_ = reduce(recorded)
+    assert bool(any_) and not bool(all_)
+
+    for values in _bool_patterns(n):
+        buf = np.full(n + 8, fill, dtype=np.bool_)
+        buf[:n] = values
+        before = buf.copy()
+        any_, all_ = reduce(dr.llvm.Bool(buf[:n]))
+        assert bool(any_) == bool(values.any())
+        assert bool(all_) == bool(values.all())
+        np.testing.assert_array_equal(buf, before)
+
+    # Every call above replayed the original recording
+    assert reduce.n_recordings == 1
