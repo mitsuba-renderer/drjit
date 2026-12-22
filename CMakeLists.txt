@@ -233,68 +233,6 @@ if (DRJIT_MASTER_PROJECT)
 
   if (DRJIT_ENABLE_PYTHON)
     install(TARGETS drjit-python DESTINATION drjit)
-    install(FILES
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/config.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/__init__.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/__init__.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/ast.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/ast.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/dda.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/detail.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/detail.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/hashgrid.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/hashgrid.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/interop.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/interop.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/nn.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/nn.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/opt.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/random.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/random.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/py.typed
-      DESTINATION drjit
-    )
-    install(FILES
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/scalar/__init__.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/scalar/__init__.py
-      DESTINATION drjit/scalar
-    )
-    install(FILES
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/llvm/py.typed
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/llvm/__init__.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/llvm/__init__.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/llvm/ad.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/llvm/ad.py
-      DESTINATION drjit/llvm
-    )
-    if (DRJIT_ENABLE_CUDA)
-      install(FILES
-        ${CMAKE_CURRENT_BINARY_DIR}/drjit/cuda/py.typed
-        ${CMAKE_CURRENT_BINARY_DIR}/drjit/cuda/__init__.pyi
-        ${CMAKE_CURRENT_BINARY_DIR}/drjit/cuda/__init__.py
-        ${CMAKE_CURRENT_BINARY_DIR}/drjit/cuda/ad.pyi
-        ${CMAKE_CURRENT_BINARY_DIR}/drjit/cuda/ad.py
-        DESTINATION drjit/cuda
-      )
-    endif()
-    if (DRJIT_ENABLE_METAL)
-      install(FILES
-        ${CMAKE_CURRENT_BINARY_DIR}/drjit/metal/py.typed
-        ${CMAKE_CURRENT_BINARY_DIR}/drjit/metal/__init__.pyi
-        ${CMAKE_CURRENT_BINARY_DIR}/drjit/metal/__init__.py
-        ${CMAKE_CURRENT_BINARY_DIR}/drjit/metal/ad.pyi
-        ${CMAKE_CURRENT_BINARY_DIR}/drjit/metal/ad.py
-        DESTINATION drjit/metal
-      )
-    endif()
-    install(FILES
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/auto/py.typed
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/auto/__init__.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/auto/__init__.py
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/auto/ad.pyi
-      ${CMAKE_CURRENT_BINARY_DIR}/drjit/auto/ad.py
-      DESTINATION drjit/auto
-    )
   endif()
 
   if (DRJIT_ENABLE_JIT)
