@@ -5,8 +5,8 @@
 Changelog
 #########
 
-DrJit 1.6.0 (unreleased)
-------------------------
+DrJit 1.6.0 (December 22, 2026)
+-------------------------------
 
 - **Textures**: The implementation of the texture classes (e.g.,
   :py:class:`Texture2f <drjit.auto.Texture2f>`) was significantly redesigned:
