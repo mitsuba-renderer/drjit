@@ -18,11 +18,21 @@
 #define BCDEC_IMPLEMENTATION
 #define BCDECDEF static inline
 #define BCDEC_BC4BC5_PRECISE
+
+#if defined(_MSC_VER)
+#  pragma warning(push)
+#  pragma warning(disable: 4244) // conversion from 'int' to 'char'
+#endif
+
 #include <bcdec.h>
+
+#if defined(_MSC_VER)
+#  pragma warning(pop)
+#endif
 
 void ad_tex_bc_decode(int block_format, uint32_t width, uint32_t height,
                       const uint8_t *blocks, uint8_t *out) {
-    uint32_t channels, block_bytes;
+    uint32_t channels = 0, block_bytes = 0;
     switch (block_format) {
         case 4: channels = 1; block_bytes = 8; break;
         case 5: channels = 2; block_bytes = 16; break;
