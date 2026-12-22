@@ -1356,3 +1356,27 @@ def test42_simd_mode(t):
             assert dr.allclose(dr.block_reduce(op, x * 2, block_size, mode="simd"),
                                dr.block_reduce(op, x * 2, block_size))
     assert dr.allclose(dr.block_sum(x * 2, 12, mode="simd"), dr.block_sum(x * 2, 12))
+
+
+@pytest.test_arrays('shape=(*), jit, float32')
+def test43_mean_width_cache_reuse(t):
+    # dr.mean() must not bake the input width as a literal divisor, so changing
+    # widths reuses the same compiled reduction kernel without recompiling.
+    m = sys.modules[t.__module__]
+    hashes = []
+    for w in (1024, 4096, 16385):
+        v = m.Array3f(dr.arange(t, w) * 0.01,
+                      dr.arange(t, w) * 0.02,
+                      dr.arange(t, w) * 0.03)
+        dr.eval(v)
+        with dr.kernel_history() as hist:
+            res = dr.mean(v)
+            dr.eval(res)
+        assert dr.allclose(res, dr.arange(t, w) * 0.02, rtol=1e-4)
+        jit_hashes = [k.hash for k in hist if k.type == dr.KernelType.JIT]
+        hashes.append(jit_hashes)
+        if w > 1024:
+            misses = sum(1 for k in hist
+                         if k.type == dr.KernelType.JIT and not k.cache_hit)
+            assert misses == 0
+    assert hashes[0] == hashes[1] == hashes[2]
