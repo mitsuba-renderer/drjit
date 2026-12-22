@@ -1802,7 +1802,11 @@ def _rank_sort_blocks(ordinal, block_size, inactive):
     _, rank = while_loop((zeros(UInt32, n), zeros(UInt32, n)),
                          lambda j, rank: j < bs, body)
 
-    perm = empty(UInt32, n)
+    if flag(JitFlag.FreezingScope):
+        # Overwrite a copy of 'ordinal', whose size is coupled to the input size
+        perm = UInt32(ordinal)
+    else:
+        perm = empty(UInt32, n)
     scatter(perm, idx, base + rank)
     return perm
 
@@ -1906,8 +1910,8 @@ def _radix_sort(arr, block_size, descending, return_indices, where=True):
         UInt32 = uint32_array_t(arr_tp)
         inactive = select(mask_t(arr_tp)(where), UInt32(0), UInt32(1))
 
-    if (block_size or n) <= _RANK_SORT_MAX_BLOCK:
-        index = _rank_sort_blocks(ordinal, block_size or n, inactive)
+    if 0 < block_size <= _RANK_SORT_MAX_BLOCK:
+        index = _rank_sort_blocks(ordinal, block_size, inactive)
         if return_indices:
             return index
         ordinal = gather(type(ordinal), ordinal, index)

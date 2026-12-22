@@ -4656,8 +4656,10 @@ def test124_texture_filter_mode(t):
 @pytest.test_arrays("uint32, jit, tensor")
 @pytest.mark.parametrize("shapes", [
     (300, 600),              # Flat array
+    (100, 600),              # Flat array, initially small
     ((300,), (600,)),        # 1D tensor
-    ((1, 300), (2, 300))     # Going from one to multiple rows
+    ((1, 300), (2, 300)),    # Going from one to multiple rows
+    ((1, 100), (2, 100))     # Going from one to multiple short rows
 ])
 @pytest.mark.parametrize("func", [
     lambda x: dr.sort(x),
