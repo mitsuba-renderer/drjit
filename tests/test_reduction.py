@@ -632,6 +632,8 @@ def test13_test_prefix_reduction(t, reverse, exclusive):
 @pytest.test_arrays('jit, uint32, shape=(*)')
 def test20_concat_array(t):
     assert dr.all(dr.concat((t(1,2,3), t(4,5,6))) == t(1,2,3,4,5,6))
+    assert dr.all(dr.concat((t(), t(1,2), t(), t(3))) == t(1,2,3))
+    assert len(dr.concat((t(), t()))) == 0
 
 @pytest.test_arrays('shape=(*), float, jit')
 def test21_clip(t):

@@ -540,6 +540,36 @@ def test20_concat(t):
         assert np.allclose(out_numpy, out_drjit.numpy())
 
 @pytest.test_arrays('is_tensor, jit, uint32')
+def test20_concat_empty(t):
+    np = pytest.importorskip("numpy")
+
+    configs = [
+        (0, (0,), (4,)),
+        (0, (3,), (0,), (4,)),
+        (0, (0,), (0,)),
+        (0, (0, 3), (2, 3)),
+        (1, (2, 0), (2, 3)),
+        (-1, (2, 3), (2, 0), (2, 1)),
+        (1, (0, 3), (0, 4)),
+        (None, (0, 3), (2, 2)),
+    ]
+
+    for axis, *shapes in configs:
+        in_drjit = []
+        in_numpy = []
+        for i, shape in enumerate(shapes):
+            start, stop = i*100, i*100 + dr.prod(shape)
+            seq = dr.arange(dr.array_t(t), start, stop)
+            in_drjit.append(t(seq, shape))
+            in_numpy.append(np.arange(start, stop).reshape(shape))
+
+        out_numpy = np.concatenate(in_numpy, axis=axis)
+        out_drjit = dr.concat(in_drjit, axis=axis)
+
+        assert out_numpy.shape == out_drjit.shape
+        assert np.allclose(out_numpy, out_drjit.numpy())
+
+@pytest.test_arrays('is_tensor, jit, uint32')
 def test21_moveaxis(t):
     np = pytest.importorskip("numpy")
 

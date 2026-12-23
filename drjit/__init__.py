@@ -2454,6 +2454,9 @@ def concat(arr: Sequence[ArrayT], /, axis: Optional[int] = 0) -> ArrayT:
     for arg in arr:
         arg_shape = arg.shape
         arg_size = prod(arg_shape)
+        if arg_size == 0:
+            # Nothing to copy. Index arithmetic on size-0 arrays would fail.
+            continue
         arg_array = arg.array
         i = arange(Index, arg_size)
 
