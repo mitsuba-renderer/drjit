@@ -2075,6 +2075,21 @@ def test57_update_inplace_resolution_change(t, ch, use_accel):
 
 
 @pytest.test_arrays("is_jit, float32, shape=(*)")
+@pytest.mark.parametrize("use_accel", [True, False])
+def test57b_update_inplace_reshape(t, use_accel):
+    # The underlying array is unchanged, but its row stride has changed.
+    mod = sys.modules[t.__module__]
+    tex = mod.Texture2f([8, 4], 1, use_accel=use_accel,
+                        filter_mode=dr.FilterMode.Nearest)
+    tex.set_value(dr.arange(t, 32))
+    held = tex.tensor()
+    held[:] = mod.TensorXf(held.array, (4, 8, 1))
+    tex.update_inplace()
+    assert tex.shape == (4, 8, 1)
+    assert dr.allclose(tex.eval(mod.Array2f(0.32, 0.45)), 10.0)
+
+
+@pytest.test_arrays("is_jit, float32, shape=(*)")
 def test58_write_no_accel(t):
     # write() must take the buffer path when the texture was created with
     # use_accel=False, also on GPU-capable backends (this used to

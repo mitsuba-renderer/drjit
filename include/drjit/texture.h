@@ -552,15 +552,15 @@ public:
             jit_raise("Texture::update_inplace(): tensor dimension must equal "
                       "texture dimension plus one (channels).");
 
+        bool shape_changed = shape_differs(pub);
+
         if constexpr (is_jit_v<Storage_>) {
             // Nothing to do: the public tensor still matches the storage array.
-            if (!m_hw_mutable &&
+            if (!shape_changed && !m_hw_mutable &&
                 combined_index(m_tensor.array()) ==
                     combined_index(m_padded_tensor.array()))
                 return;
         }
-
-        bool shape_changed = shape_differs(pub);
 
         if constexpr (!is_jit_v<Storage_>) {
             if (!shape_changed) {
