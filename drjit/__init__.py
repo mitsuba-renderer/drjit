@@ -11,10 +11,10 @@ with detail.scoped_rtld_deepbind():
         import platform
         py_ver_pkg = detail._PYTHON_VERSION
         py_ver_cur = platform.python_version()
-        filename = _drjit_ext.__file__
+        pkg_dir = __path__[0] # '_drjit_ext' is not defined at this point
 
         err = ImportError(
-            f'Could not import the Dr.Jit binary extension at {filename}. '
+            f'Could not import the Dr.Jit binary extension (package location: {pkg_dir}). '
             f'It is likely that the Python version for which Dr.Jit was compiled ({py_ver_pkg}) '
             f'is incompatible with the current interpreter ({py_ver_cur}), or that a binary dependency is missing.')
 
