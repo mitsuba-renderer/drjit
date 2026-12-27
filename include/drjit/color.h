@@ -125,6 +125,18 @@ DRJIT_INLINE value_t<Value> rgb_to_hue(const Value &c, value_t<Value> &cmax,
     Entry delta = cmax - cmin,
           delta_safe = select(delta > Scalar(0), delta, Entry(Scalar(1)));
 
+    if constexpr (is_packed_array_v<Entry>) {
+        // Packets evaluate every branch, so select first and divide only once
+        auto is_r = cmax == r, is_g = cmax == g;
+        Entry num = select(is_r, g - b, select(is_g, b - r, r - g)),
+              off = select(is_r, Entry(Scalar(0)),
+                           select(is_g, Entry(Scalar(2)), Entry(Scalar(4)))),
+              h = num / delta_safe + off;
+
+        h = select(delta > Scalar(0), h * Scalar(1.0 / 6.0), Entry(Scalar(0)));
+        return h - floor(h);
+    }
+
     Entry h = select(cmax == r, (g - b) / delta_safe,
               select(cmax == g, Scalar(2) + (b - r) / delta_safe,
                                 Scalar(4) + (r - g) / delta_safe));
