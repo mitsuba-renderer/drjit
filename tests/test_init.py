@@ -1,5 +1,6 @@
 import drjit as dr
 import pytest
+import subprocess
 import sys
 
 # Test the default ``Array()`` initialization for every Dr.Jit type
@@ -821,3 +822,22 @@ def test35_init_from_ndarray_flip_axes(t):
     # The number of entries is unrelated to the size of the complex axis
     c = mod.Complex2f(np.array((1+2j, 3+4j, 5+6j)))
     assert dr.all(c == mod.Complex2f((1, 3, 5), (2, 4, 6)), axis=None)
+
+
+# Failure to load the binary extension should raise an informative 'ImportError'
+def test36_import_error():
+    code = f"""
+import sys
+sys.path = {sys.path!r}
+sys.modules['drjit._drjit_ext'] = None # Causes the import to fail
+try:
+    import drjit
+except ImportError as e:
+    assert 'Could not import the Dr.Jit binary extension' in str(e)
+    assert isinstance(e.__cause__, ImportError)
+else:
+    raise AssertionError('Import unexpectedly succeeded')
+"""
+    result = subprocess.run([sys.executable, '-c', code],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
