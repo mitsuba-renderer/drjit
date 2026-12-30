@@ -147,20 +147,14 @@ template <typename T> struct PCG32 {
 
         state = fmadd(oldstate, uint64_t(PCG32_MULT), inc);
 
-        UInt32 xorshifted = UInt32(sr<27>(sr<18>(oldstate) ^ oldstate)),
-               rot = UInt32(sr<59>(oldstate));
-
-        return (xorshifted >> rot) | (xorshifted << ((-Int32(rot)) & 31));
+        return output_uint32(oldstate);
     }
 
     /// Generate previous uniformly distributed unsigned 32-bit random number
     DRJIT_INLINE UInt32 prev_uint32() {
         state = uint64_t(PCG32_MULT_REV) * (state - inc);
 
-        UInt32 xorshifted = UInt32(sr<27>(sr<18>(state) ^ state)),
-               rot = UInt32(sr<59>(state));
-
-        return (xorshifted >> rot) | (xorshifted << ((-Int32(rot)) & 31));
+        return output_uint32(state);
     }
 
     /// Masked version of \ref next_uint32
@@ -169,20 +163,14 @@ template <typename T> struct PCG32 {
 
         masked(state, mask) = fmadd(oldstate, uint64_t(PCG32_MULT), inc);
 
-        UInt32 xorshifted = UInt32(sr<27>(sr<18>(oldstate) ^ oldstate)),
-               rot = UInt32(sr<59>(oldstate));
-
-        return (xorshifted >> rot) | (xorshifted << ((-Int32(rot)) & 31));
+        return output_uint32(oldstate);
     }
 
     /// Masked version of \ref prev_uint32
     DRJIT_INLINE UInt32 prev_uint32(const Mask &mask) {
         masked(state, mask) = uint64_t(PCG32_MULT_REV) * (state - inc);
 
-        UInt32 xorshifted = UInt32(sr<27>(sr<18>(state) ^ state)),
-               rot = UInt32(sr<59>(state));
-
-        return (xorshifted >> rot) | (xorshifted << ((-Int32(rot)) & 31));
+        return output_uint32(state);
     }
 
     /// Generate a uniformly distributed unsigned 64-bit random number
@@ -667,6 +655,18 @@ public:
     DRJIT_TRAVERSE(PCG32, state, inc)
 
 private:
+    static DRJIT_INLINE UInt32 output_uint32(const UInt64 &state) {
+        if constexpr (is_cuda_v<UInt64>) {
+            UInt64 xorshifted = UInt64(UInt32(sr<45>(state) ^ sr<27>(state)));
+            // ptxas lowers this rotation to a single SHF.R funnel shift.
+            return UInt32((xorshifted | sl<32>(xorshifted)) >> sr<59>(state));
+        } else {
+            UInt32 xorshifted = UInt32(sr<27>(sr<18>(state) ^ state)),
+                   rot = UInt32(sr<59>(state));
+            return (xorshifted >> rot) | (xorshifted << ((-Int32(rot)) & 31));
+        }
+    }
+
     struct initialize_state { };
     PCG32(initialize_state, const UInt64 &state, const UInt64 &inc)
         : state(state), inc(inc) { }
